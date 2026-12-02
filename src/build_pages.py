@@ -6,11 +6,9 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES_FILES = (
-    "dashboard/index.html", "dashboard/style.css", "dashboard/app.js", "dashboard/data-public.js",
-    "figures/02_product_risk.png", "figures/08_rule_tradeoff.png", "figures/11_feature_increment.png",
-    "figures/12_curves_valid.png", "figures/12_curves_oot.png", "figures/15_strategy_constraints.png",
-    "figures/17_vif.png", "figures/18_coefficients.png", "figures/19_scorecard_tradeoff.png",
-    "figures/21_risk_bins.png",
+    "dashboard/index.html", "dashboard/style.css", "dashboard/charts.js",
+    "dashboard/app.js", "dashboard/data-public.js",
+    "figures/12_curves_valid.png", "figures/12_curves_oot.png",
     "reports/支付反欺诈与风控策略分析报告.pdf", "excel/支付反欺诈综合风控分析-公开版.xlsx",
 )
 

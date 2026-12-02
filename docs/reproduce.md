@@ -119,4 +119,4 @@ npx playwright install chromium
 node tests/check_dashboard.mjs
 ```
 
-默认测试本地公开页面。可用 `$env:RISK_TEST_URL = 'https://studing-endless.github.io/payment-fraud-risk-strategy/'` 切换到线上。已安装 Microsoft Edge 时，可将 `RISK_BROWSER_PATH` 设为其可执行文件的完整路径，使用它替代 Playwright 管理的 Chromium。脚本校验的是公开冻结看板的指标和交互，截图自动写入 `.qa/browser-test/`。 [Playwright 库文档](https://playwright.dev/docs/library)
+默认测试本地公开页面。可用 `$env:RISK_TEST_URL = 'https://studing-endless.github.io/payment-fraud-risk-strategy/'` 切换到线上。已安装 Microsoft Edge 时，可用 `RISK_BROWSER_PATH` 指定可执行文件替代 Playwright 管理的 Chromium。脚本覆盖六个模块在 1440、1280 和 390 像素下的交互、滚动、图表提示、下载和浏览器错误，并对照公开冻结阈值文件验证展示精度。截图默认自动写入 `.qa/browser-test/`，可用 `RISK_TEST_OUTPUT` 更改目录。 [Playwright 库文档](https://playwright.dev/docs/library)

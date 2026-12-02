@@ -40,7 +40,7 @@ git push origin main
 
 ## GitHub Pages
 
-现有 Pages 来源为 **GitHub Actions**。推送后进入 **Actions → Publish risk dashboard → Run workflow**，选择 `main` 手动运行。工作流核对发布清单，再构建页面和两个下载文件。成功后用顶部的在线看板链接检查最新部署。 [GitHub Pages 发布源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+现有 Pages 来源为 **GitHub Actions**。推送后进入 **Actions → Publish risk dashboard → Run workflow**，选择 `main` 手动运行。工作流核对发布清单，再按 `src/build_pages.py` 的白名单复制页面、原生 SVG 图表脚本、公开汇总、ROC／PR／KS 曲线图片和两个下载文件。成功后用顶部的在线看板链接检查最新部署。 [GitHub Pages 发布源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 在本地预览同一静态构建：
 

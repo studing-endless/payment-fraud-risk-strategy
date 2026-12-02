@@ -79,9 +79,11 @@ Valid→OOT 的 AUC 从 0.8382 降至 0.8042。固定风险箱 6 的实际欺诈
 
 ## 查看与运行
 
-<img src="figures/dashboard-overview.png" alt="支付风控看板的风险总览、业务发现及 OOT 超限提示" width="1100">
+<img src="figures/dashboard-overview.png" alt="支付风控工作台总览，展示正常误报降幅、跨时间模型表现及两项 OOT 风险约束" width="1100">
 
-克隆或下载仓库后，直接打开 [dashboard/index.html](dashboard/index.html) 即可交互查看六个模块，无需 Python 服务和原始数据。在 PowerShell 中也可执行：
+[查看三段式策略页截图](figures/dashboard-strategy.png)
+
+克隆或下载仓库后，直接打开 [dashboard/index.html](dashboard/index.html) 即可离线交互查看六个模块。主要图表读取已公开的汇总结果，模型曲线可在模型页展开查看。在 PowerShell 中可用以下命令打开。
 
 ```powershell
 Start-Process .\dashboard\index.html

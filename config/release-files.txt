@@ -6,6 +6,7 @@ config/delivery.json
 config/mysql.env.example
 config/release-files.txt
 dashboard/app.js
+dashboard/charts.js
 dashboard/data-public.js
 dashboard/index.html
 dashboard/style.css
