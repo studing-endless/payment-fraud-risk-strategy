@@ -86,3 +86,4 @@ src/export_report_pdf.ps1
 src/mysql_connection.py
 tests/check_dashboard.mjs
 tests/check_history.py
+tests/test_delivery_constraints.py

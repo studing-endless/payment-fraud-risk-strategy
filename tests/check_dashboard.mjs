@@ -1,7 +1,11 @@
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+
+const output = path.resolve(".qa", "browser-test");
+await mkdir(output, {recursive:true});
 
 const browser = await chromium.launch({
   executablePath: process.env.RISK_BROWSER_PATH || undefined,
@@ -20,7 +24,7 @@ try {
   assert.match(await page.locator(".tiles").innerText(), /20,663/);
   await page.locator("img").first().evaluate(img => img.decode());
   assert.match(await page.locator("main").innerText(), /47\.15%/);
-  if (screenshots) await page.screenshot({path:"figures/dashboard-overview.png"});
+  if (screenshots) await page.screenshot({path:path.join(output,"dashboard-overview.png")});
   if (url.startsWith("http")) {
     for (const link of await page.locator(".resources a").all()) {
       const href = await link.evaluate(el=>el.href);
@@ -61,7 +65,7 @@ try {
       assert.match(await page.locator("main").innerText(), /0\.086682547208175/);
       assert.match(await page.locator("td.bad").first().innerText(), /5\.0995%/);
       await page.evaluate(()=>window.scrollTo(0,0));
-      if (screenshots) await page.screenshot({path:"figures/dashboard-strategy.png"});
+      if (screenshots) await page.screenshot({path:path.join(output,"dashboard-strategy.png")});
     }
   }
   await page.locator("nav button").nth(2).click();
@@ -72,7 +76,7 @@ try {
   await page.locator("nav button").nth(3).click();
   await page.locator("h1").filter({hasText:expected[3]}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:".qa/dashboard-mobile.png"});
+  await page.screenshot({path:path.join(output,"dashboard-mobile.png")});
   assert.deepEqual(errors, []);
   console.log(`6 modules, ${controls+1} select controls, desktop and mobile layout, no browser errors`);
 } finally {

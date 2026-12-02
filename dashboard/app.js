@@ -142,10 +142,12 @@ function overview() {
     item.append(node("small", labels[key]), node("strong", display(key, all[key])));
     tiles.append(item);
   }
-  const breach = D.strategy_constraints.find(r => r.period === "OOT" && r.metric === "总打扰");
+  const affected = D.strategy_constraints.find(r => r.period === "OOT" && r.metric === "总打扰");
+  const exceeds = affected.FPR > affected.cap;
+  const status = exceeds ? "未达标" : "达标";
   main.append(tiles, node("div",
-    "OOT 约束未达标 · 冻结策略正常交易总打扰率 " + pct(breach.FPR, 4) + "，模拟上限 " + pct(breach.cap, 0) + "。",
-    "notice"));
+    `OOT 约束${status} · 冻结策略正常交易总打扰率 ${pct(affected.FPR, 4)}，模拟上限 ${pct(affected.cap, 0)}。`,
+    exceeds ? "notice" : "note"));
   const grid = node("div", undefined, "grid");
   const findings = node("div", undefined, "key-list");
   const product = filter("profiles_train","dimension","产品");

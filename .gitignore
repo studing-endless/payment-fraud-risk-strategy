@@ -5,6 +5,7 @@
 /PROGRESS.md
 /.vscode/
 /.venv/
+/node_modules/
 /.env*
 **/.env
 **/.env.*

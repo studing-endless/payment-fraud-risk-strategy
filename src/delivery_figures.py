@@ -222,7 +222,9 @@ def strategy_and_curves():
         for index, value in enumerate(frame.FPR):
             chart.annotate(f"{value:.4%}", (index,value), xytext=(0,4), textcoords="offset points",ha="center")
         chart.set(ylim=(0,frame.cap.iloc[-1]*1.30), title=f"正常交易{action}率")
-    save(fig, "15_strategy_constraints", "OOT 正常交易总打扰率超过 5% 约束", "来源：strategy_constraints.csv · 分母为各窗口的全部正常交易")
+    oot = constraints.loc[constraints.period.eq("OOT") & constraints.metric.eq("总打扰")].iloc[0]
+    status = "超过" if oot.FPR > oot.cap else "满足"
+    save(fig, "15_strategy_constraints", f"OOT 正常交易总打扰率{status} {oot.cap:.0%} 约束", "来源：strategy_constraints.csv · 分母为各窗口的全部正常交易")
 
 
 def diagnostics():

@@ -1,28 +1,27 @@
 # GitHub 公开发布指南
 
-建议仓库名称为 **payment-fraud-risk-strategy**。
-
-建议简介为 **基于 IEEE-CIS 的支付反欺诈与风控策略分析，涵盖 SQL 历史特征、LightGBM 与评分卡、冻结策略 OOT 验证及交互式监控看板。**
+**payment-fraud-risk-strategy** 已公开发布。首次提交为 `7586bdc`，GitHub Pages 通过手动工作流部署。 [公开仓库](https://github.com/studing-endless/payment-fraud-risk-strategy) · [在线看板](https://studing-endless.github.io/payment-fraud-risk-strategy/) · [部署记录](https://github.com/studing-endless/payment-fraud-risk-strategy/actions/workflows/pages.yml)
 
 ## 发布范围
 
 使用 [发布白名单](../config/release-files.txt) 暂存。范围包括 README、复现与研究口径、代码、MySQL 配置示例、模型和策略汇总、公开看板数据、正式 PDF 和公开 Excel、图表及 GitHub Pages 配置。
 
-原始与加工数据、逐笔预测和规则命中、模型文件、完整分箱映射、完整看板包与工作簿、原 Word 学习记录、环境密码、日志和中间文件留在本地。公开看板和工作簿共享同一份公开汇总数据。公开版展示产品、金额、卡类型、设备等总体或筛选后的群体结果，评分卡保留基础分与 1 小时笔数分箱示例。
+原始与加工数据、逐笔预测和规则命中、模型文件、完整分箱映射、完整看板包与工作簿、原 Word 学习记录、环境密码、依赖和测试截图留在本地。公开看板和工作簿共享公开汇总数据，包括筛选后的群体结果及评分卡分箱示例。
 
-竞赛规则 §7 限制竞赛数据的用途和再分发，§8 规定公开竞赛代码时的分享条件。发布者应结合竞赛条款与代码权属确认公开范围。选择公开代码时，依据 §8 在关联的 Kaggle 讨论或 Notebook 提供代码，并按该条款确认许可。 [Kaggle 规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
+## 数据与代码分享条款
 
-## 上传操作
+- **竞赛数据**。通用规则 §7.A 限制用途为非商业用途，§7.B 限制向未参加竞赛的第三方提供竞赛数据。复现者自行在 Kaggle 接受规则并下载数据。公开版本仅发布经过筛选的汇总与展示材料。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
+- **竞赛代码**。§8.B 在尊重第三方知识产权的前提下允许公开分享适用的代码，要求同时在该竞赛的 Kaggle 讨论区或 Notebook 分享，并规定 OSI 认可、允许商业使用的许可效果。使用竞赛数据开发的 SQL 与建模代码应按该条核对。GitHub 可访问仅代表仓库已公开。具体许可及 Kaggle 同步记录仍由权利人确认，当前仓库未另行声明代码许可证。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
 
-在 GitHub 网站创建空的公开仓库 `payment-fraud-risk-strategy`，保留空仓库设置。提交前在 GitHub 账户的邮箱设置中确认是否使用 GitHub 提供的 noreply 地址。以下从本项目根目录运行：
+## 更新已发布的仓库
+
+在连接现有远程的 Git 副本中同步 `main`，将本次变更的白名单文件复制进去。提交时使用仓库拥有者确认的 GitHub 身份和提交邮箱。以下命令在该副本根目录运行。
 
 ```powershell
 python src/check_release.py
 if ($LASTEXITCODE -ne 0) { throw '发布文件检查未通过' }
-git init -b main
-if ($LASTEXITCODE -ne 0) { throw 'Git 初始化失败' }
-git config user.name (Read-Host 'GitHub 显示名称')
-git config user.email (Read-Host 'GitHub 提供的 noreply 提交地址')
+git remote -v
+git status --short --branch
 git add --pathspec-from-file=config/release-files.txt
 if ($LASTEXITCODE -ne 0) { throw '文件暂存失败' }
 python src/check_release.py --staged --history
@@ -30,23 +29,16 @@ if ($LASTEXITCODE -ne 0) { throw '暂存区或历史检查未通过' }
 git diff --cached --stat
 git diff --cached --check
 if ($LASTEXITCODE -ne 0) { throw '暂存内容检查未通过' }
-git commit -m "Publish payment fraud risk strategy portfolio"
+git commit -m "Update payment fraud risk strategy portfolio"
 if ($LASTEXITCODE -ne 0) { throw '提交失败' }
-$owner = Read-Host 'GitHub 用户名或组织名称'
-git remote add origin "https://github.com/$owner/payment-fraud-risk-strategy.git"
-if ($LASTEXITCODE -ne 0) { throw '远程地址设置失败' }
-git push -u origin main
+git push origin main
 ```
 
-如果目录后续接入已有仓库，先检查分支及远程配置，运行 `python src/check_release.py --staged --history` 并检查已有提交的作者信息。发布校验发现清单外的历史内容时会报错，历史处置须在推送前完成。
+检查远程地址指向上面的仓库，并确保提交分支是 `main`。发布校验会拒绝清单外的历史文件。提交前同时复核暂存差异与已有提交作者信息。
 
 ## GitHub Pages
 
-1. 推送后进入仓库的 **Settings → Pages → Build and deployment**，Source 选择 **GitHub Actions**。
-2. 进入 **Actions → Publish risk dashboard → Run workflow**，选择 main 后手动运行。工作流先检查暂存内容，再按白名单构建页面与两个下载文件。
-3. 成功后，从 workflow 的 `github-pages` 环境链接打开。标准项目站点地址为 `https://YOUR-USERNAME.github.io/payment-fraud-risk-strategy/`。
-
-页面以相对路径支持项目子路径。首批推送和 Pages 发布分开确认。 [GitHub Pages 发布源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+现有 Pages 来源为 **GitHub Actions**。推送后进入 **Actions → Publish risk dashboard → Run workflow**，选择 `main` 手动运行。工作流核对发布清单，再构建页面和两个下载文件。成功后用顶部的在线看板链接检查最新部署。 [GitHub Pages 发布源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 在本地预览同一静态构建：
 

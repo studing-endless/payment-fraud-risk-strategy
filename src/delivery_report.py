@@ -134,6 +134,8 @@ def main():
     rules = read("rules_by_period", True)
     models = read("models_by_period", True).set_index(["period","model"])
     constraints = read("strategy_constraints", True).set_index(["period","metric"])
+    oot_affected = constraints.loc[("OOT", "总打扰")]
+    affected_status = "超过" if oot_affected.FPR > oot_affected.cap else "满足"
     lift = read("oot_lift_results").query("model == 'LGB-C'")
     binning = read("binning_experiment_results").set_index("model")
     final = read("final_scorecard_oot").iloc[0]
@@ -153,8 +155,9 @@ def main():
     doc.add_paragraph(
         f"以 IEEE-CIS 的 {overview.loc['全量','transaction_count']:,.0f} 笔带标签交易模拟支付平台的风险识别、二次验证和拒绝。"
         f"冻结的 LGB-C 三段式策略在 Valid 覆盖 {percent(vc.Recall)} 的欺诈笔数和 {percent(vc.amount_coverage)} 的欺诈金额，"
-        f"在 OOT 降至 {percent(oc.Recall)} 和 {percent(oc.amount_coverage)}。"
-        f"OOT 正常交易总打扰率为 {percent(constraints.loc[('OOT','总打扰'),'FPR'],4)}，超过 5% 的模拟约束。"
+        f"在 OOT 为 {percent(oc.Recall)} 和 {percent(oc.amount_coverage)}。"
+        f"OOT 正常交易总打扰率为 {percent(oot_affected.FPR,4)}，"
+        f"{affected_status} {percent(oot_affected.cap,0)} 的模拟约束。"
     )
     doc.add_paragraph(
         f"Train 的 C 类产品欺诈率最高（{percent(prod.loc['C','fraud_rate'])}），W 类贡献了 {percent(prod.loc['W','train_fraud_amount_share'])} 的欺诈金额。"

@@ -156,7 +156,9 @@ models.add("final_scorecard_oot","BIN-20 探索性 OOT 评价");
 models.add("logistic_vif_results","Valid VIF 筛选");
 models.add("logistic_constrained_results","Valid 符号约束");
 
-const strategy = sheet("三段式风控策略","冻结策略的正常交易影响","1% 拒绝与 5% 总打扰为模拟约束。OOT 总打扰超限");
+const ootAffected = data.strategy_constraints.find(r=>r.period==="OOT" && r.metric==="总打扰");
+const affectedStatus = ootAffected.FPR > ootAffected.cap ? "超限" : "达标";
+const strategy = sheet("三段式风控策略","冻结策略的正常交易影响",`1% 拒绝与 5% 总打扰为模拟约束。OOT 总打扰${affectedStatus}`);
 const s = strategy.add("strategy_constraints","正常交易约束与命中覆盖",{
   rows:data.strategy_constraints.map(r=>({...r,status:r.FPR>r.cap?"超限":"达标"})),
   columns:["period","metric","FPR","cap","status","TP","FP","Recall","amount_coverage","Precision","Lift"]

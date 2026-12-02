@@ -1,5 +1,6 @@
-"""Build aggregate delivery evidence using the existing SQL and frozen outputs."""
+"""汇总并核对当前实验产物，可额外验收已发布的冻结策略。"""
 
+import argparse
 import json
 from itertools import combinations
 from pathlib import Path
@@ -218,6 +219,20 @@ def verify_strategy(frame, prob, period, thresholds):
     return rows, groups
 
 
+def strategy_summary(valid_rows, oot_rows, thresholds, *, verify_frozen=False):
+    if verify_frozen:
+        # 独立锚定已发布的阈值及 OOT 误报计数，避免把重训产物当作原冻结结果。
+        frozen_thresholds = {"threshold_high": 0.2682178602934613, "threshold_low": 0.086682547208175}
+        if thresholds != frozen_thresholds:
+            raise ValueError("策略阈值与已发布的冻结版本不一致")
+        rates = {row["metric"]: row["FPR"] for row in oot_rows}
+        np.testing.assert_allclose(
+            [rates["拒绝"], rates["总打扰"]], [821 / 85498, 4360 / 85498],
+            rtol=0, atol=1e-12, err_msg="OOT 正常交易影响率与已发布的冻结结果不一致",
+        )
+    return pd.DataFrame(valid_rows + oot_rows)
+
+
 def predict_frozen(frozen, frame):
     ordered = frame[frozen["features"]]
     if "categories" not in frozen:
@@ -246,7 +261,7 @@ def verify_lift(frame, prob, expected):
             assert k == row.selected_count
 
 
-def model_evidence(data):
+def model_evidence(data, *, verify_frozen=False):
     valid, oot = [data[data.period.eq(p)].copy() for p in PERIODS[1:]]
     valid_preds = valid[["TransactionID"]].merge(
         pd.read_csv(OUT / "lr_valid_predictions.csv"), on="TransactionID", validate="one_to_one",
@@ -298,8 +313,7 @@ def model_evidence(data):
                 pick = np.unique(np.r_[np.linspace(0, len(x)-1, min(350, len(x)), dtype=int), np.argmax(y)])
                 curves.append(pd.DataFrame(dict(period=period, model=name, curve=curve, x=x[pick], y=y[pick])))
     results, _ = verify_strategy(oot, scores["LGB-C"], "OOT", thresholds)
-    assert results[1]["FPR"] > CONFIG["affected_fpr_limit"]
-    export("strategy_constraints", pd.DataFrame(strategy + results))
+    export("strategy_constraints", strategy_summary(strategy, results, thresholds, verify_frozen=verify_frozen))
     export("models_by_period", pd.DataFrame(comparisons))
     export("prediction_curves", pd.concat(curves, ignore_index=True).replace([np.inf, -np.inf], np.nan))
     verify_scorecard(oot, woe)
@@ -355,13 +369,18 @@ def psi():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-frozen", action="store_true", help="校验已发布的冻结阈值及 OOT 正常交易影响率")
+    args = parser.parse_args()
     DERIVED.mkdir(exist_ok=True)
     data = dataset()
     train = profiles(data)
     proxy_summary(train)
     rule_summary(data)
-    model_evidence(data)
-    print("交付汇总与原始实验一致性检查通过")
+    model_evidence(data, verify_frozen=args.verify_frozen)
+    print("交付汇总与当前实验产物一致")
+    if args.verify_frozen:
+        print("已发布的冻结阈值及 OOT 正常交易影响率校验通过")
 
 
 if __name__ == "__main__":

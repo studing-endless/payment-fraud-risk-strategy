@@ -10,15 +10,9 @@
 
 ## 核心成果
 
-| 业务问题 | 已核对结果 |
-| --- | --- |
-| 接近的召回率下，模型能减少多少正常误报？ | OOT 冻结 LGB-C 总打扰工作点召回率 **39.51%**，S2 为 **40.12%**。正常误报从 **8,250** 降为 **4,360** 笔，相对 S2 减少 **47.15%**。欺诈金额覆盖从 20.34% 升为 33.37%。 |
-| 给定 5% 容量，模型能抓到多少欺诈？ | LGB-C 的 OOT AUC 为 **0.8042**。Top 5% 实际选中 4,430 笔，捕获 1,103 笔欺诈，累计 Lift **7.1538**，欺诈金额覆盖 30.57%。 |
-| 冻结策略是否跨时间达标？ | OOT 正常直接拒绝率 **0.9603%**，满足 1% 模拟上限。总打扰率 **5.0995%**，超过 5% 模拟上限。 |
-| 如何改善评分卡解释？ | 原始 LR-C 到 BIN-20，最大 VIF 从 **42.53** 降至 **4.40**，正向 WOE 系数由 **3** 个降为 **0**。探索性 OOT 的欺诈金额覆盖从 14.25% 降至 10.55%。 |
-| 低 PSI 能说明模型仍然有效吗？ | LGB-C Valid→OOT 分数 PSI 为 **0.004233**，21 项单变量 CSI 均低于 0.1，同期 AUC 从 **0.8382** 降至 **0.8042**。 |
-
-误报降幅按 `(8250−4360) / 8250` 计算。比较使用同一个 OOT 窗口中各自既定工作点，两者召回率相差 0.62 个百分点。欺诈金额覆盖衡量历史样本金额的命中比例，实际资金挽损还依赖拦截效果、验证结果和交易成本。 [OOT 模型与规则](outputs/oot_model_results.csv) · [OOT Lift](outputs/oot_lift_results.csv) · [冻结策略分层](outputs/risk_strategy_oot.csv) · [BIN-20 对照](outputs/final_scorecard_oot.csv) · [监控复盘](reports/风险监控复盘.md)
+- **相近召回率下减少 47.15% 正常误报。** 同一 OOT 窗口的既定工作点上，冻结 LGB-C 和规则 S2 的召回率分别为 39.51% 和 40.12%。正常误报从 8,250 笔降至 4,360 笔，欺诈金额覆盖由 20.34% 升至 33.37%。 [OOT 模型与规则](outputs/oot_model_results.csv)
+- **Top 5% 累计 Lift 达到 7.1538。** 4,430 笔审核容量捕获 1,103 笔欺诈，覆盖 30.57% 的欺诈金额。 [OOT Lift](outputs/oot_lift_results.csv)
+- **诊断评分卡共线性与方向一致性。** 原始 LR-C 到 BIN-20，最大 VIF 从 42.53 降至 4.40，正向 WOE 系数从 3 个减至 0 个。探索性 OOT 的欺诈金额覆盖从 14.25% 降至 10.55%，体现了可解释性与覆盖能力的取舍。 [VIF](outputs/vif_ranking.csv) · [BIN-20 对照](outputs/final_scorecard_oot.csv)
 
 ## 从样本到决策
 
@@ -69,7 +63,7 @@ A 使用 15 个业务字段，B 加代理可用性，C 加五项历史行为。L
 
 ### 三段式冻结策略与审核容量
 
-在 Valid 的 ROC 工作点中，按正常直接拒绝率 1%、正常总打扰率 5% 两条模拟上限分别最大化 Recall。LGB-C 的预测概率低于 `0.086682547208175` 放行，达到 `0.2682178602934613` 模拟拒绝，中间进入二次验证。OOT 使用原冻结 JSON。
+在 Valid 的 ROC 工作点中，按正常直接拒绝率 1%、正常总打扰率 5% 两条模拟上限分别最大化 Recall。LGB-C 的预测概率低于 `0.086682547208175` 放行，达到 `0.2682178602934613` 模拟拒绝，中间进入二次验证。OOT 使用原冻结阈值，直接拒绝率 **0.9603%**，满足 1% 上限；总打扰率 **5.0995%**，超过 5% 上限。
 
 Top-K 以全部交易计审核量，FPR 以全部正常交易计影响。OOT Top 1%、5%、10%、20% 的累计 Lift 分别为 13.6202、7.1538、4.8422、3.2337。 [冻结阈值](outputs/strategy_thresholds.json) · [Valid 策略](outputs/risk_strategy_valid.csv) · [OOT 策略](outputs/risk_strategy_oot.csv) · [Top-K 汇总](outputs/oot_lift_results.csv)
 
@@ -79,7 +73,7 @@ Top-K 以全部交易计审核量，FPR 以全部正常交易计影响。OOT Top
 
 22 个候选字段在 Train 拟合 WOE 和 IV，Logistic 使用 PDO 转分。原 LR-C 的 WOE 输入存在共线性和正向系数。对比两种迭代 VIF 筛选、非正斜率约束和 0.5%、1%、2% 低频合并，BIN-20 获得 12 个有效字段和更一致的风险方向。其 OOT 属于探索性跨时间评价，预测表现有取舍。 [IV](outputs/iv_ranking.csv) · [VIF](outputs/vif_ranking.csv) · [分箱实验](outputs/binning_experiment_results.csv)
 
-固定风险箱 6 的实际欺诈率从 1.55% 升至 2.18%，最高风险箱从 20.68% 降至 18.11%。低 PSI 与低单变量 CSI 可以和排序能力下降同时出现。业务群体风险变化为可能的概念漂移提供间接证据，联合特征分布与标签机制仍有待进一步核查。 [CSI](outputs/csi_ranking.csv) · [风险箱汇总](outputs/risk_bin_drift.csv) · [监控复盘](reports/风险监控复盘.md)
+固定风险箱 6 的实际欺诈率从 1.55% 升至 2.18%，最高风险箱从 20.68% 降至 18.11%。Valid→OOT 分数 PSI 为 0.004233，21 项单变量 CSI 均低于 0.1，同期 AUC 从 0.8382 降至 0.8042。业务群体风险变化为可能的概念漂移提供间接证据，联合特征分布与标签机制仍有待进一步核查。 [CSI](outputs/csi_ranking.csv) · [风险箱汇总](outputs/risk_bin_drift.csv) · [监控复盘](reports/风险监控复盘.md)
 
 ## 查看与运行
 
@@ -91,7 +85,7 @@ Top-K 以全部交易计审核量，FPR 以全部正常交易计影响。OOT Top
 Start-Process .\dashboard\index.html
 ```
 
-发布后可以从仓库的部署记录打开 GitHub Pages。静态发布工作流、公开文件清单以及完整上传命令见 [GitHub 发布指南](docs/github-release.md)。从竞赛数据重跑时先在 Kaggle 接受条款，下载 `train_transaction.csv` 和 `train_identity.csv` 到 `data/raw/`，再以 [requirements.txt](requirements.txt) 配置环境，并按 [MySQL 和实验复现步骤](docs/reproduce.md) 操作。
+项目已公开发布。查看、重训、冻结核验和完整报告生成各有所需的环境与文件。 [部署记录](https://github.com/studing-endless/payment-fraud-risk-strategy/actions/workflows/pages.yml) · [复现说明](docs/reproduce.md) · [发布指南](docs/github-release.md)
 
 ## 目录
 
@@ -112,4 +106,4 @@ payment-fraud-risk-strategy/
 
 ## 局限与数据条款
 
-项目使用相对交易时间和单个竞赛样本。模拟阈值不能外推为生产拒绝标准。早期已知标签探索、已查看 OOT 的评分卡修订、小样本波动和无交易成本数据限制了结论。Kaggle 第 7 节约束竞赛数据再分发，第 8 节说明公开竞赛代码及 Kaggle 分享条件。公开文件包含代码、聚合指标和经筛选的展示材料。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
+项目使用相对交易时间和单个竞赛样本。模拟阈值不能外推为生产拒绝标准，欺诈金额覆盖也不能直接推算挽损。早期已知标签探索、已查看 OOT 的评分卡修订和小样本波动限制了结论。竞赛文件从 Kaggle 获取，公开仓库只包含代码、聚合指标和经筛选的展示材料。数据限制和竞赛代码分享条件见相关条款。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules) · [项目公开范围](docs/github-release.md#数据与代码分享条款)

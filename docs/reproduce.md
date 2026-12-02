@@ -1,22 +1,28 @@
 # 从原始数据到展示的复现步骤
 
-## 快速查看
+## 选择复现路径
 
-公开仓库包含静态汇总、[PDF](../reports/支付反欺诈与风控策略分析报告.pdf) 和 [Excel](../excel/支付反欺诈综合风控分析-公开版.xlsx)。本地打开 [dashboard/index.html](../dashboard/index.html) 即可查看，既不需要数据库连接，也不需要 Python。
+| 目标 | 所需环境 | 所需文件与入口 |
+| --- | --- | --- |
+| 查看公开成果 | 浏览器。查看下载文件可用 PDF 或 Excel 阅读工具 | [在线 Pages](https://studing-endless.github.io/payment-fraud-risk-strategy/)、[PDF](../reports/支付反欺诈与风控策略分析报告.pdf)、[Excel](../excel/支付反欺诈综合风控分析-公开版.xlsx)。下载公开仓库后可直接打开 [dashboard/index.html](../dashboard/index.html) |
+| 从原始数据重训 | Python 3.10 x64、MySQL 8.0 | 从 Kaggle 获取的交易、身份 CSV，以及本仓库的 SQL 和训练脚本 |
+| 核验已发布的冻结模型 | Python 3.10 x64、受信本地归档 | 原始 CSV、加工与 WOE 表、本地逐笔预测、冻结模型和原运行结果。加工表已存在时可直接核验 |
+| 重新生成完整报告和展示 | Python 3.10 x64 与中文字体；导出 PDF 用 Microsoft Word；生成 Excel 另需指定 Node.js 工具 | 同一运行的本地完整结果、`outputs/delivery/` 汇总和图表。完整工作簿与看板还需各自的本地数据包 |
 
-## 环境
+## Python 环境
 
-建议 Windows 64 位、Python 3.10、MySQL 8.0。以下命令在项目根目录运行。
+以下 PowerShell 命令以仓库根目录为当前目录。固定版本优先使用 Windows x64 的 Python 3.10。
 
 ```powershell
 py -3.10 -m venv .venv
 $py = '.\.venv\Scripts\python.exe'
 & $py -m pip install -r requirements.txt
+& $py -m pip check
 ```
 
-本轮实测使用 MySQL 8.0.46。数据与冻结验收运行在本机已有的 Python 3.9.0rc2，使用 NumPy 1.24.1、pandas 1.5.3、SciPy 1.10.0、scikit-learn 1.6.1、LightGBM 3.3.5、joblib 1.5.3、PyMySQL 1.2.3 和 Matplotlib 3.6.3。冻结归档的 scikit-learn 保存版本为 1.3.0，树模型为 4.x 格式。建议安装文件按 scikit-learn 1.3.0、LightGBM 4.6.0 配置复现环境。本机冻结复核通过保存的 Booster 文本加载原树。Word 源文件用 Python 3.12.14、python-docx 1.2.0 生成。
+冻结归档的 scikit-learn 保存版本为 1.3.0，树模型为 LightGBM 4.x 格式，依赖清单固定为 LightGBM 4.6.0。历史验收在 MySQL 8.0.46 跑完导入、SQL 和导出。历史冻结验收使用过 scikit-learn 1.6.1 和 LightGBM 3.3.5，后者通过保存的 Booster 文本读取原树。实际验证范围见 [交付与验收清单](delivery-checklist.md)。
 
-## 获取与导入
+## 从原始数据重训
 
 1. 登录 Kaggle，在 IEEE-CIS Fraud Detection 比赛数据页接受条款。将带标签的 `train_transaction.csv`、`train_identity.csv` 放到本地 `data/raw/`。 [竞赛数据页](https://www.kaggle.com/competitions/ieee-fraud-detection/data)
 2. 在本机 MySQL 创建一个空的专用库，并准备用于导入、建表、查询的本地账号。默认库为 `payment_fraud`。在 MySQL 客户端执行：
@@ -31,6 +37,8 @@ $py = '.\.venv\Scripts\python.exe'
    & $py src/01_data_check.py
    & $py src/02_import_mysql.py
    ```
+
+   如果 MySQL 认证需要 RSA 支持，在同一环境执行 `& $py -m pip install "PyMySQL[rsa]==1.2.3"`。 [PyMySQL 安装说明](https://pymysql.readthedocs.io/en/latest/user/installation.html)
 
 4. 用同一账号连接到目标库，将用户名及端口换成自己的配置。客户端会提示输入密码：
 
@@ -47,11 +55,7 @@ $py = '.\.venv\Scripts\python.exe'
    & $py tests/check_history.py --full
    ```
 
-本轮已在独立 MySQL 8.0.46 跑完这条导入、SQL、导出路径。SQLite 窗口测试额外核验时间边界与历史字段，不承担 MySQL 连接验证。
-
-## 重训与冻结复核
-
-原分析脚本按下面顺序运行。在独立工作副本执行重训，因为这些脚本会写入固定的 `outputs/` 文件名。先创建 `outputs/` 目录并按上一节生成 `data/processed/model_data.csv`。
+在独立工作副本按下表顺序运行，因为训练脚本会写入固定的 `outputs/` 文件名。先创建 `outputs/` 目录并按上述步骤生成 `data/processed/model_data.csv`。
 
 | 顺序 | 脚本 | 前置与输出 |
 | --- | --- | --- |
@@ -62,30 +66,57 @@ $py = '.\.venv\Scripts\python.exe'
 | 5 | `14_binning_experiment.py`、`15_scorecard_final.py` | VIF 与分箱对照 → BIN-20 及探索性 OOT |
 | 6 | `16_csi_analysis.py`、`17_drift_diagnosis.py` | 加工特征、冻结 LGB-C、WOE 与阈值 → CSI 与业务群体复盘 |
 
-若使用授权的原冻结归档，把对应原始 CSV、加工特征、WOE、模型、预测和结果放回原路径，再直接运行以下命令。重训工作副本中的结果也能按相同顺序生成展示，个别浮点数和模型结果可能随运行环境变化。
+完成上述阶段后，运行 `& $py src/delivery_data.py` 从这一次运行的完整产物生成 `outputs/delivery/`。它核对预测、阈值和各项实验结果是否与当前产物一致，OOT 总打扰率达标或超限均可生成报告。后续生成材料也应在同一独立副本执行。
+
+## 核验已发布的冻结结果
+
+将有权访问的完整原始归档放回项目原路径。使用前确认模型文件来自可信来源。
+
+- `data/raw/train_transaction.csv`、`data/raw/train_identity.csv`。
+- `data/processed/model_data.csv` 和 `data/processed/woe_data.csv`。
+- 原 `outputs/` 的模型（LR-A/B/C、LGB-A/B/C、BIN-20）、`lr_valid_predictions.csv`、`lgb_valid_predictions.csv`、原阈值 JSON、策略、模型、评分卡、Lift 及漂移结果。
+- 原 `sql/strategy_evaluation_train.csv`。如本地有原 `sql/rule_hits_train.csv`，脚本会一并核对。
 
 ```powershell
-& $py src/delivery_data.py
+& $py src/delivery_data.py --verify-frozen
+```
+
+该模式在当前产物一致性检查之外，额外核对已发布的两条阈值、OOT 直接拒绝率 0.9603% 和总打扰率 5.0995%。公开汇总文件可以查阅这些指标。逐笔复核需要上述本地归档。
+
+## 完整报告与看板生成
+
+先按对应路径生成 `outputs/delivery/`，并保留同一次运行的完整 `outputs/`。图表需 Microsoft YaHei、SimHei、Noto Sans CJK SC 或 PingFang SC。
+
+```powershell
 & $py src/delivery_figures.py
 & $py src/delivery_dashboard.py
 & $py src/delivery_dashboard.py --public
-Start-Process .\dashboard\local.html
-```
-
-交付验收脚本读取原实验并写出 `outputs/delivery/`，复核冻结阈值、OOT、Lift 和评分卡。图表需要 Microsoft YaHei、SimHei、Noto Sans CJK SC 或 PingFang SC。完整重训和从零安装依赖环境本轮未执行。
-
-## 报告与工作簿
-
-```powershell
 & $py src/delivery_report.py
+Start-Process .\dashboard\local.html
 pwsh -NoProfile -File src/export_report_pdf.ps1
 ```
 
-PDF 导出使用本机 Word。Excel 生成脚本 `src/delivery_workbook.mjs` 需 Node.js 和 Codex 工作区的 `@oai/artifact-tool`。将脚本复制到可解析该依赖的临时目录，保持当前目录为项目根目录，再运行：
+报告脚本生成 DOCX，本机 Word 与 PowerShell 用于导出 PDF。根据运行结果审核报告叙述后再使用。生成脚本会写入对应的报告、图表和看板路径。
+
+## Excel 生成限制
+
+生成器 `src/delivery_workbook.mjs` 使用 Node.js 和 Codex 工作区提供的 `@oai/artifact-tool`。Python 依赖和 Playwright 都不提供这个包。需要在能够解析该包的环境中运行，把脚本放在其 `node_modules` 可解析的目录，保持当前目录为项目根目录。
 
 ```powershell
 $workbookScript = Read-Host '输入临时目录中 delivery_workbook.mjs 的完整路径'
 node $workbookScript --public
 ```
 
-省略 `--public` 会读取本地汇总并生成完整版工作簿。公开版本保留可审查的聚合结果和代表性分箱。两个版本均可直接用 Excel 查看。
+`--public` 读取 `dashboard/data-public.js`，生成公开工作簿。省略该参数则读取本地 `dashboard/data.js`，生成包含更完整汇总的本地工作簿。查看现成的两个版本只需 Excel 兼容阅读工具。
+
+## Playwright 浏览器测试
+
+使用 Node.js 22 或 24，从项目根目录安装 Playwright 库和 Chromium，再运行独立测试脚本。
+
+```powershell
+npm install --no-save --package-lock=false playwright@1.62.1
+npx playwright install chromium
+node tests/check_dashboard.mjs
+```
+
+默认测试本地公开页面。可用 `$env:RISK_TEST_URL = 'https://studing-endless.github.io/payment-fraud-risk-strategy/'` 切换到线上。已安装 Microsoft Edge 时，可将 `RISK_BROWSER_PATH` 设为其可执行文件的完整路径，使用它替代 Playwright 管理的 Chromium。脚本校验的是公开冻结看板的指标和交互，截图自动写入 `.qa/browser-test/`。 [Playwright 库文档](https://playwright.dev/docs/library)
