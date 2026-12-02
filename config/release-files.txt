@@ -8,6 +8,7 @@ config/release-files.txt
 dashboard/app.js
 dashboard/charts.js
 dashboard/data-public.js
+dashboard/favicon.svg
 dashboard/index.html
 dashboard/style.css
 docs/analysis-reference.md

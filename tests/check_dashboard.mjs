@@ -94,7 +94,9 @@ try {
   for (const width of [1440, 1280, 390]) {
     const page = await browser.newPage({viewport:{width,height:width === 390 ? 844 : 1000},deviceScaleFactor:1});
     page.on("pageerror", error => errors.push(error.message));
-    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    page.on("console", message => {
+      if (message.type() === "error") errors.push(message.text() + " " + message.location().url);
+    });
     await page.goto(url);
     await page.getByRole("heading", {name:pages[0][0], exact:true}).waitFor();
     page.on("request", request => {

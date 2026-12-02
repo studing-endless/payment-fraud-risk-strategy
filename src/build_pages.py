@@ -6,7 +6,7 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES_FILES = (
-    "dashboard/index.html", "dashboard/style.css", "dashboard/charts.js",
+    "dashboard/index.html", "dashboard/favicon.svg", "dashboard/style.css", "dashboard/charts.js",
     "dashboard/app.js", "dashboard/data-public.js",
     "figures/12_curves_valid.png", "figures/12_curves_oot.png",
     "reports/支付反欺诈与风控策略分析报告.pdf", "excel/支付反欺诈综合风控分析-公开版.xlsx",
@@ -29,7 +29,8 @@ def build(target):
         copyfile(source, destination)
     (target / "index.html").write_text("""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>支付反欺诈与风控策略分析</title><meta http-equiv="refresh" content="0; url=dashboard/">
+<title>支付反欺诈与风控策略分析</title><link rel="icon" href="dashboard/favicon.svg" type="image/svg+xml">
+<meta http-equiv="refresh" content="0; url=dashboard/">
 <a href="dashboard/">打开支付风控分析工作台</a></html>
 """, encoding="utf-8")
     print(f"Pages 静态站点已生成，共 {len(expected)} 个文件：{target}")
