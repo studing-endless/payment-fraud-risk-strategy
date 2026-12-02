@@ -1,5 +1,9 @@
 # 数据字典与实验口径
 
+## 本地派生产物与公开查看
+
+本文引用的 `outputs/delivery/` 是本地派生产物目录，未纳入公开仓库。取得有权访问的原始 CSV、加工与 WOE 表、逐笔预测、冻结模型和原运行结果后，在项目根目录执行 `python src/delivery_data.py --verify-frozen`，即可核验原冻结结果并生成这些汇总。对其他已完成的运行，在其独立副本执行 `python src/delivery_data.py`。输入文件清单和环境见复现说明。公开看板提供筛选后的汇总，查看时无需生成本地文件。 [复现说明](reproduce.md) · [本地打开公开版](../dashboard/index.html) · [在线看板](https://studing-endless.github.io/payment-fraud-risk-strategy/)
+
 ## 数据源与样本
 
 IEEE-CIS Fraud Detection 由 IEEE Computational Intelligence Society 举办，数据由 Vesta 提供。项目使用比赛带标签的 `train_transaction.csv` 和 `train_identity.csv`，以交易为单位建立自己的时间窗口。TransactionDT 是相对于参考时点的秒数。处理过程以交易表为左表，按 TransactionID 关联身份表与历史特征表。
@@ -110,4 +114,4 @@ S1 = R001。S2 = R001 或 R003。S3 = S2 或 R004。S4 = S2 或 R002。S5 = R001
 | 漂移 | `src/16_csi_analysis.py`、`17_drift_diagnosis.py` | `csi_*.csv`、`category_stability.csv`、`*_drift.csv`；`delivery/score_psi_pairs.csv` |
 | 交付 | `src/delivery_*.py`、`src/delivery_workbook.mjs` | `outputs/delivery/`、`dashboard/`、`figures/`、`excel/`、`reports/` |
 
-表中 `delivery/` 位于 `outputs/`。原 SQL 按业务问题保留在本地。供展示和复现的 `sql/analysis.sql` 将原手动核验中的交易级固定字面量改为计算选样，正式特征和规则 SQL 相同。导入脚本的备份副本用于历史留档，入口为 `src/02_import_mysql.py`。
+表中的 `delivery/` 均指上文所述的本地 `outputs/delivery/`。原 SQL 按业务问题保留在本地。供展示和复现的 `sql/analysis.sql` 将原手动核验中的交易级固定字面量改为计算选样，正式特征和规则 SQL 相同。导入脚本的备份副本用于历史留档，入口为 `src/02_import_mysql.py`。

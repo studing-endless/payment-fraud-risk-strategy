@@ -57,7 +57,7 @@ R001 为 C 类信用卡交易。R002 为 W 类且金额至少 200。R003 为移�
 | LR-C | 0.7562 | 0.7546 | 0.1355 | 30.59% | 5.45% | 14.25% |
 | LGB-A | 0.8350 | 0.7994 | 0.2410 | 38.66% | 5.04% | 31.87% |
 | LGB-B | 0.8323 | 0.7988 | 0.2423 | 39.28% | 4.98% | 33.25% |
-| LGB-C | 0.8382 | 0.8042 | 0.2422 | 39.51% | 5.0995% | 33.37% |
+| LGB-C | 0.8382 | 0.8042 | 0.2422 | 39.51% | 5.10% | 33.37% |
 
 A 使用 15 个业务字段，B 加代理可用性，C 加五项历史行为。LGB-C 相比 LGB-A 在 OOT 的 AUC 增加 0.0048，欺诈金额覆盖增加 1.50 个百分点。LGB-C 的 OOT AP 略低于 LGB-B，LR-C 的 OOT AP 和召回也低于 LR-A，增量随模型与工作点变化。 [Valid LR](outputs/logistic_results.csv) · [Valid LGB](outputs/lightgbm_results.csv) · [OOT 汇总](outputs/oot_model_results.csv) · [特征增量图](figures/11_feature_increment.png)
 
@@ -73,7 +73,9 @@ Top-K 以全部交易计审核量，FPR 以全部正常交易计影响。OOT Top
 
 22 个候选字段在 Train 拟合 WOE 和 IV，Logistic 使用 PDO 转分。原 LR-C 的 WOE 输入存在共线性和正向系数。对比两种迭代 VIF 筛选、非正斜率约束和 0.5%、1%、2% 低频合并，BIN-20 获得 12 个有效字段和更一致的风险方向。其 OOT 属于探索性跨时间评价，预测表现有取舍。 [IV](outputs/iv_ranking.csv) · [VIF](outputs/vif_ranking.csv) · [分箱实验](outputs/binning_experiment_results.csv)
 
-固定风险箱 6 的实际欺诈率从 1.55% 升至 2.18%，最高风险箱从 20.68% 降至 18.11%。Valid→OOT 分数 PSI 为 0.004233，21 项单变量 CSI 均低于 0.1，同期 AUC 从 0.8382 降至 0.8042。业务群体风险变化为可能的概念漂移提供间接证据，联合特征分布与标签机制仍有待进一步核查。 [CSI](outputs/csi_ranking.csv) · [风险箱汇总](outputs/risk_bin_drift.csv) · [监控复盘](reports/风险监控复盘.md)
+LGB-C 分数 PSI 在 Train→Valid、Train→OOT、Valid→OOT 分别为 **0.004419、0.004362、0.004233**。在这三组比较中，仅 Valid→OOT 的 21 项单变量 CSI 均低于 0.1，最大值为 0.078408。相对于 Train，card1 的 Valid 和 OOT CSI 分别为 0.106746 和 0.134361，card5 分别为 0.161330 和 0.156289，显示这两个变量相对训练期存在分布变化。 [公开监控看板](https://studing-endless.github.io/payment-fraud-risk-strategy/dashboard/#5) · [CSI 汇总](outputs/csi_ranking.csv)
+
+Valid→OOT 的 AUC 从 0.8382 降至 0.8042。固定风险箱 6 的实际欺诈率从 1.55% 升至 2.18%，最高风险箱从 20.68% 降至 18.11%。业务群体风险变化为可能的概念漂移提供间接证据，联合特征分布与标签机制仍有待进一步核查。 [风险箱汇总](outputs/risk_bin_drift.csv) · [监控复盘](reports/风险监控复盘.md)
 
 ## 查看与运行
 

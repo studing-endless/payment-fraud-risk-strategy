@@ -11,7 +11,9 @@
 ## 数据与代码分享条款
 
 - **竞赛数据**。通用规则 §7.A 限制用途为非商业用途，§7.B 限制向未参加竞赛的第三方提供竞赛数据。复现者自行在 Kaggle 接受规则并下载数据。公开版本仅发布经过筛选的汇总与展示材料。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
-- **竞赛代码**。§8.B 在尊重第三方知识产权的前提下允许公开分享适用的代码，要求同时在该竞赛的 Kaggle 讨论区或 Notebook 分享，并规定 OSI 认可、允许商业使用的许可效果。使用竞赛数据开发的 SQL 与建模代码应按该条核对。GitHub 可访问仅代表仓库已公开。具体许可及 Kaggle 同步记录仍由权利人确认，当前仓库未另行声明代码许可证。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
+- **竞赛代码**。§8.A 将与竞赛数据相关、基于竞赛数据开发或与竞赛相关的代码纳入 Competition Code 的定义。本项目使用竞赛数据的 SQL 与建模代码应按该定义核对。对适用代码，§8.B 允许在尊重第三方知识产权的前提下公开分享，同时要求在该竞赛的 Kaggle 讨论区或 Notebook 分享，并规定视为按 OSI 认可且允许商业使用的许可证授权。该条款的公开分享要求与 §7 的数据再分发限制分别适用。 [Kaggle 竞赛规则](https://www.kaggle.com/competitions/ieee-fraud-detection/rules)
+
+仓库所有者需确认有权公开授权的代码范围及第三方代码的许可，核对该竞赛下是否已有对应的 Kaggle 分享记录，并确认拟采用的兼容许可证。仓库当前未单独声明代码许可证，Kaggle 同步情况尚待确认。
 
 ## 更新已发布的仓库
 

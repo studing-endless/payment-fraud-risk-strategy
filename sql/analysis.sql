@@ -23,7 +23,7 @@ ADD PRIMARY KEY (TransactionID);
 
 -- 检查身份信息覆盖情况：平台有多少笔交易能够关联到身份信息？
 SELECT
-	COUNT(*) AS total_transactons,
+	COUNT(*) AS total_transactions,
     COUNT(i.TransactionID) AS matched_transactions,
     COUNT(*) - COUNT(i.TransactionID) AS unmatched_transactions,
     ROUND(COUNT(i.TransactionID) / COUNT(*) * 100, 2) AS identity_coverage_pct
