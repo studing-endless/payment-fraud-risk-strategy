@@ -1,0 +1,7 @@
+{
+  "periods": ["Train", "Valid", "OOT"],
+  "boundaries": [10438003, 13151880],
+  "sample_counts": [413378, 88581, 88581],
+  "reject_fpr_limit": 0.01,
+  "affected_fpr_limit": 0.05
+}
