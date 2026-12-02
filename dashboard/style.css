@@ -204,3 +204,173 @@ tbody tr:last-child td { border-bottom: 0; }
   .threshold-stats { grid-auto-flow: row; }
   .threshold-stats .stat + .stat { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+
+/* Risk analytics visual refinement: restrained ink/teal identity, no change to data or decisions. */
+:root {
+  --navy:#102936; --blue:#137F83; --canvas:#F3F6F6; --ink:#19313B;
+  --muted:#506871; --line:#DCE6E7; --green:#21846A; --amber:#B7791F; --red:#BE4D4B;
+}
+.sidebar {background:#102936;}
+.mark {background:#20434E;border-color:#365B64;color:#A8E3D9;}
+#nav button {color:#BDCED1;}
+#nav button:hover {background:#1A3945;}
+#nav button[aria-current="page"] {background:#244952;border-color:#37616B;color:#F1FCFA;}
+#nav button[aria-current="page"] svg {color:#8DE1D0;}
+.resources a {color:#BDD0D1;}
+.resources a:hover {background:#1A3945;}
+.meta-source {background:#E8F4F2;border-color:#D6E9E5;color:#116B70;}
+.outcome {background:#102936;color:#F3FBFA;border:1px solid #102936;border-top:3px solid #57C6B7;container-type:inline-size;}
+.outcome h2 {color:#F3FBFA;}
+.outcome-pair {display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.outcome-item {min-width:0;}
+.outcome-item + .outcome-item {padding-left:14px;border-left:1px solid #34515C;}
+.outcome-item h3 {margin:0;color:#D5E8E6;font-size:12px;font-weight:600;}
+.outcome .outcome-number {color:#A2E6D9;font-size:clamp(22px,8.3cqi,49px);letter-spacing:-.055em;white-space:nowrap;}
+.outcome-number small {margin-inline-start:.3rem;font-size:clamp(10px,.4em,17px);font-weight:600;letter-spacing:0;}
+.outcome .outcome-context {color:#B9D0D1;line-height:1.5;}
+.outcome .compact {background:#1C3945;border-color:#34515C;}
+.outcome .stat + .stat {border-color:#34515C;}
+.outcome .stat dt,.outcome .stat small {color:#C0D7D8;}
+.outcome .stat dd {color:#F4FBFA;}
+.compact {background:#F5F9F8;border-color:#DCE8E5;}
+.monitoring-stats .stat dd {font-size:clamp(17px,1.8vw,23px);}
+details > summary {color:#24555F;}
+details > summary:hover, details[open] > summary {background:#EEF6F4;}
+th {background:#EAF2F1;color:#2B5059;}
+tbody tr:hover {background:#EEF7F4;}
+.bar-track {background:#EDF3F2;}
+.plot-grid {stroke:#DCE6E7;}
+.distribution-track {display:block;width:100%;height:19px;background:#EDF3F2;border-radius:5px;overflow:hidden;}
+.distribution-list {display:grid;gap:7px;margin-top:12px;}
+.distribution-list > div {display:grid;grid-template-columns:10px minmax(0,1fr) max-content;align-items:center;column-gap:8px;row-gap:2px;}
+.distribution-list i {display:block;width:9px;height:9px;border-radius:2px;}
+.distribution-list span,.distribution-list strong {font-size:12px;}
+.distribution-list small {grid-column:2 / 4;color:var(--muted);font-size:11px;}
+.scatter-plot {display:block;width:100%;height:auto;max-height:290px;overflow:visible;}
+.scatter-plot text {fill:var(--muted);font-size:13px;}
+.scatter-plot .scatter-label {font-size:13px;font-weight:600;pointer-events:none;}
+.scatter-plot .scatter-highlight {fill:var(--blue);font-weight:750;font-size:14px;pointer-events:none;}
+@container (max-width:285px) {
+  .outcome-pair {gap:9px;}
+  .outcome-item + .outcome-item {padding-left:9px;}
+  .outcome .outcome-number {min-height:calc(1.1em + 14px);}
+  .outcome-number small {display:block;margin:1px 0 0;}
+}
+@media(max-width:600px) {
+  .outcome-pair {gap:9px;}
+  .outcome-item + .outcome-item {padding-left:9px;}
+  .outcome-item h3 {font-size:11px;}
+  .monitoring-stats .stat {padding:8px 5px;}
+  .risk-status-title {min-height:36px;}
+  .scatter-plot text, .scatter-plot .scatter-label {font-size:15px;}
+  .scatter-plot .scatter-highlight {font-size:16px;}
+}
+
+/* 保持章节留白和数据密度一致，重点图表以更宽的版面呈现。 */
+body {font-size:15px;line-height:1.62;}
+main {padding-top:27px;}
+main > * + * {margin-top:19px;}
+h1 {font-size:clamp(31px,2.65vw,40px);}
+.subtitle {font-size:15px;max-width:70ch;}
+.card {padding:19px 21px;}
+.card h2 {font-size:19px;}
+.card .chart-subtitle {font-size:14px;margin-bottom:-6px;}
+.card-context,.note,.chart-key {font-size:13px;color:var(--muted);}
+.card .note {font-size:14px;}
+.chart-key {line-height:1.55;}
+.chart-axis-title {font-size:13px;color:var(--muted);font-weight:600;margin-top:4px;}
+.source {font-size:12px;}
+.primary-grid {grid-template-columns:minmax(0,1.26fr) minmax(0,1fr);}
+.split {grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:18px;}
+.outcome .outcome-number {font-size:clamp(24px,8.6cqi,57px);}
+.outcome-item h3 {font-size:14px;}
+.outcome-item + .outcome-item {padding-left:17px;}
+.outcome .outcome-context {font-size:13px;}
+.stat dd {font-size:27px;}
+.stat dt,.stat small {font-size:13px;}
+.compact .stat dd {font-size:23px;}
+.monitoring-stats .stat dd {font-size:clamp(17px,1.8vw,23px);}
+.toolbar label, details > summary {font-size:14px;}
+select {min-height:37px;}
+table {font-size:13px;}
+.legend,.plot-tooltip {font-size:12px;}
+.bar-label,.bar-line strong {font-size:13px;}
+.plot-scale {font-size:12px;}
+.line-plot {max-height:310px;}
+.line-plot text,.scatter-plot text,.bubble-plot text {fill:var(--muted);font-size:15px;}
+.scatter-plot .scatter-label,.bubble-label {font-size:14px;font-weight:650;}
+.scatter-plot .scatter-highlight {font-size:15px;}
+.bubble-plot {width:100%;display:block;height:auto;max-height:290px;}
+.bubble-label {pointer-events:none;}
+.distribution-list {gap:8px;}
+.distribution-list span,.distribution-list strong {font-size:13px;}
+.distribution-list small {font-size:12px;}
+.distribution-track {height:21px;}
+.risk-status-title strong {font-size:13px;}
+.risk-status-title {min-height:2.8em;}
+.risk-status-item b {line-height:1.26;}
+.constraint-bullet {display:block;width:100%;height:15px;margin:5px 0 4px;}
+.bullet-bg {fill:#dcedE6;}
+.bullet-value {fill:var(--green);}
+.is-bad .bullet-bg {fill:#f4dddd;}
+.is-bad .bullet-value {fill:var(--red);}
+.bullet-cap {stroke:#304553;stroke-width:1.5;vector-effect:non-scaling-stroke;}
+.feature-flow {background:#f1f7f6;border:1px solid var(--line);border-radius:8px;}
+.feature-flow .stat dd {font-size:18px;}
+.decision-flow .stat {box-shadow:inset 0 3px 0 var(--green);}
+.decision-flow .stat:nth-child(2) {box-shadow:inset 0 3px 0 var(--amber);}
+.decision-flow .stat:nth-child(3) {box-shadow:inset 0 3px 0 var(--red);}
+.threshold-stats .stat dd {font-size:clamp(15px,1.75vw,23px);}
+.dot-row {display:grid;grid-template-columns:minmax(55px,22%) minmax(20px,1fr) max-content;align-items:center;gap:10px;min-height:33px;border-bottom:1px solid #eef2f2;}
+.dot-label {font-size:13px;color:var(--muted);overflow-wrap:anywhere;}
+.dot-track {display:block;width:100%;height:22px;overflow:visible;}
+.dot-link {stroke:#8fa9b1;stroke-width:1.5px;}
+.dot-values {display:flex;gap:8px;font-size:13px;line-height:1.25;text-align:right;}
+.dot-values b {min-width:3.9em;font-weight:650;}
+.heat-matrix {table-layout:fixed;white-space:normal;border-spacing:3px;}
+.heat-matrix th,.heat-matrix td {padding:7px 5px;border:0;position:static;text-align:center;overflow-wrap:anywhere;}
+.heat-matrix [scope="row"] {text-align:left;font-weight:600;}
+.heat-matrix th {background:transparent;}
+.heat-matrix th:first-child {width:31%;}
+.heat-cell {border-radius:4px;background:color-mix(in srgb,var(--tone,#38897f) var(--heat,0%),#f2f6f5);}
+.heat-cell.heat-alert {background:#f7e6c6;color:#794609;font-weight:700;}
+.heat-cell:focus-visible {outline:2px solid var(--blue);outline-offset:1px;}
+
+@container (max-width:285px) {
+  .outcome-item + .outcome-item {padding-left:9px;}
+  .outcome-item h3 {font-size:12px;}
+}
+@media (max-width:1100px) {
+  .primary-grid,.split {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .dot-values {gap:5px;}
+}
+@media (max-width:730px) {
+  .grid,.primary-grid,.split {grid-template-columns:minmax(0,1fr);gap:13px;}
+}
+@media (max-width:600px) {
+  main {padding-top:17px;}
+  main > * + * {margin-top:14px;}
+  .card {padding:14px 12px;}
+  h1 {font-size:30px;}
+  .heading .subtitle {font-size:14px;}
+  .outcome-item h3,.outcome .outcome-context {font-size:12px;}
+  .outcome-item + .outcome-item {padding-left:9px;}
+  .stat dd {font-size:21px;}
+  .stat dt,.stat small {font-size:12px;}
+  .score-stats .stat dd {font-size:19px;}
+  .card h2 {font-size:17px;}
+  .card .chart-subtitle {font-size:13px;}
+  .risk-status-title strong {font-size:11.5px;}
+  .feature-flow {grid-auto-flow:row;}
+  .feature-flow .stat + .stat {border-left:0;border-top:1px solid var(--line);}
+  .decision-flow .stat {box-shadow:inset 3px 0 0 var(--green);padding-left:11px;}
+  .decision-flow .stat:nth-child(2) {box-shadow:inset 3px 0 0 var(--amber);}
+  .decision-flow .stat:nth-child(3) {box-shadow:inset 3px 0 0 var(--red);}
+  .line-plot text,.scatter-plot text,.bubble-plot text {font-size:17px;}
+  .scatter-plot .scatter-label,.bubble-plot .bubble-label {font-size:16px;}
+  .scatter-plot .scatter-highlight {font-size:17px;}
+  .dot-values {font-size:12px;}
+  .dot-row {gap:6px;}
+  .heat-matrix {font-size:12px;}
+}
