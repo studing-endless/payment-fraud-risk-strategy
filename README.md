@@ -79,9 +79,11 @@ Valid→OOT 的 AUC 从 0.8382 降至 0.8042。固定风险箱 6 的实际欺诈
 
 ## 查看与运行
 
-<img src="figures/dashboard-overview.png" alt="支付风控工作台总览，展示正常误报降幅、跨时间模型表现及两项 OOT 风险约束" width="1100">
+<img src="figures/dashboard-overview.png" alt="支付风控工作台总览，展示正常误报与金额覆盖、OOT 策略散点图、风险分流和跨期风险表现" width="1100">
 
 [查看三段式策略页截图](figures/dashboard-strategy.png)
+
+首页可直接比较 OOT 既定工作点、Train 产品风险集中度及策略分流。进入各模块可切换评估窗口、规则、模型与审核指标，查看跨期对照及评分卡诊断明细。
 
 克隆或下载仓库后，直接打开 [dashboard/index.html](dashboard/index.html) 即可离线交互查看六个模块。主要图表读取已公开的汇总结果，模型曲线可在模型页展开查看。在 PowerShell 中可用以下命令打开。
 

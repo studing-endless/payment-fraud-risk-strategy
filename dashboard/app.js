@@ -131,6 +131,11 @@ function grid(...content) {
   item.append(...content);
   return item;
 }
+function split(...content) {
+  const item = grid(...content);
+  item.classList.add("split");
+  return item;
+}
 function detailsTable(title, key, columns) {
   return expandable(title, table(D[key], columns), node("p", "本地来源 · " + sourceFor(key), "source"));
 }
@@ -165,17 +170,25 @@ function riskStatus(period) {
     const top = node("div", undefined, "risk-status-title");
     top.append(node("strong", row.metric === "拒绝" ? "正常交易直接拒绝率" : "正常交易总打扰率"),
       node("span", failed ? "超限" : "达标", "status-pill"));
-    item.append(top, node("b", pct(row.FPR, 4)), node("small", "模拟上限 " + pct(row.cap, 0)));
+    const bullet = svgNode("svg",{viewBox:"0 0 120 14",preserveAspectRatio:"none",class:"constraint-bullet",
+      role:"img","aria-label":"实际 " + pct(row.FPR,4) + "，模拟上限 " + pct(row.cap,0)});
+    // 横轴从零到约束的 1.2 倍。不同指标的基准用各自上限归一化。
+    bullet.append(svgNode("rect",{x:0,y:3,width:120,height:8,rx:1,class:"bullet-bg"}),
+      svgNode("rect",{x:0,y:3,width:Math.min(120,100*row.FPR/row.cap),height:8,rx:1,class:"bullet-value"}),
+      svgNode("line",{x1:100,x2:100,y1:0,y2:14,class:"bullet-cap"}));
+    item.append(top, node("b", pct(row.FPR, 4)), bullet, node("small", "模拟上限 " + pct(row.cap, 0)));
     group.append(item);
   }
   return group;
 }
-function layerChart(period) {
+function layerChart(period, fraud = false) {
   const rows = layersFor(period);
   const total = rows.reduce((sum, row) => sum + row.transaction_count, 0);
-  return distributionPlot(period + " 风险层交易占比", rows.map(r => ({
+  const label = fraud ? "风险层欺诈笔数覆盖" : "风险层交易占比";
+  return distributionPlot(period + " " + label, rows.map(r => ({
     name:riskLabels[r.strategy], color:chartColors[r.strategy],
-    value:r.transaction_count / total, detail:counts.format(r.transaction_count) + " 笔 · 组内欺诈率 " + pct(r.fraud_rate)
+    value:fraud ? r.fraud_coverage : r.transaction_count / total,
+    detail:fraud ? counts.format(r.fraud_count) + " 笔欺诈" : counts.format(r.transaction_count) + " 笔 · 组内欺诈率 " + pct(r.fraud_rate)
   })), percent(2));
 }
 function outcomeData() {
@@ -185,10 +198,6 @@ function outcomeData() {
   const lift = D.oot_lift_results.find(r => r.model === "LGB-C" && r.top_pct === 5);
   return {valid, oot, s2, lift, reduced:1 - oot.FP / s2.FP};
 }
-function performanceChart(valid, oot) {
-  return bars("LGB-C 跨时间性能", ["AUC", "AP", "KS"], [valid, oot].map(row =>
-    series(row.period, chartColors[row.period], [row.AUC, row.AP, row.KS])), fixed(4), {max:1, scaleFormat:fixed(0)});
-}
 function comparisonCard(oot, s2) {
   const rules = filter("rules_by_period","period","OOT").filter(r => /^S[1-5]$/.test(r.strategy));
   return panel("风险覆盖与正常交易误伤的权衡", [
@@ -196,18 +205,19 @@ function comparisonCard(oot, s2) {
       ...rules.map(r => ({name:r.strategy,x:r.FPR,y:r.Recall,kind:"规则"})),
       {name:"LGB-C",x:oot.FPR,y:oot.Recall,kind:"模型"}
     ]),
-    node("p","越靠左上越有利。S2 与 LGB-C 召回率分别为 " + pct(s2.Recall) + " 和 " + pct(oot.Recall) +
-      "；正常误报 " + counts.format(s2.FP) + " → " + counts.format(oot.FP) + " 笔。各点是既定工作点，不是 ROC 曲线。","note"),
+    node("p","每个散点对应一个既定工作点。LGB-C 的欺诈召回率为 " + pct(oot.Recall) + "，接近 S2 的 " + pct(s2.Recall) +
+      "。正常误报由 " + counts.format(s2.FP) + " 笔降至 " + counts.format(oot.FP) + " 笔。","note"),
     expandable("查看既定工作点明细",table([...rules,{...oot,strategy:"LGB-C"}],["strategy","Recall","FP","FPR","amount_coverage"]))
-  ], "", "OOT 同一窗口 · 各自既定工作点");
+  ], sourceFor("rules_by_period","models_by_period"), "OOT 同一窗口 · 各自既定工作点");
 }
 function overviewRiskChart() {
   const rows = [...D.risk_bin_drift].sort((a,b) => a.risk_bin-b.risk_bin);
   const keys = [...new Set(rows.map(r => r.risk_bin))];
   const lines = period2.map(period => series(period,chartColors[period],
     keys.map(key => rows.find(r => r.period===period && r.risk_bin===key).fraud_rate)));
-  const max = Math.ceil(Math.max(...lines.flatMap(r=>r.values))*20)/20;
-  return linePlot("固定风险箱的真实欺诈率",keys,lines,percent(2),max,percent(0));
+  // 图的四个等距刻度按整个百分点显示，悬浮信息仍保留两位小数。
+  const step = Math.ceil(Math.max(...lines.flatMap(row => row.values)) * 25) / 100;
+  return linePlot("固定风险箱的真实欺诈率",keys,lines,percent(2),4 * step,percent(0));
 }
 function overview() {
   const all = D.overview.find(row => row.period === "全量");
@@ -218,45 +228,42 @@ function overview() {
     "在相近的欺诈召回率下，LGB-C 减少正常交易误报，同时覆盖更多欺诈金额。跨时间评估中，冻结策略总打扰率仍超过模拟上限。");
   const lead = node("section", undefined, "card outcome");
   const pair = node("div", undefined, "outcome-pair");
-  for (const [label,value,detail] of [
-    ["正常交易误报降幅",pct(reduced),counts.format(s2.FP)+" → "+counts.format(oot.FP)+" 笔"],
-    ["欺诈金额覆盖提升","+"+((oot.amount_coverage-s2.amount_coverage)*100).toFixed(2)+" pp",pct(s2.amount_coverage)+" → "+pct(oot.amount_coverage)]
+  for (const [label,value,unit,detail] of [
+    ["正常交易误报降幅",pct(reduced),"",counts.format(s2.FP) + " → " + counts.format(oot.FP) + " 笔"],
+    ["欺诈金额覆盖提升","+" + ((oot.amount_coverage - s2.amount_coverage) * 100).toFixed(2),
+      "个百分点",pct(s2.amount_coverage) + " → " + pct(oot.amount_coverage)]
   ]) {
     const item = node("div",undefined,"outcome-item");
-    item.append(node("h3",label),node("strong",value,"outcome-number"),node("p",detail,"outcome-context"));
+    const number = node("strong",value,"outcome-number");
+    if (unit) number.append(node("small",unit));
+    item.append(node("h3",label),number,node("p",detail,"outcome-context"));
     pair.append(item);
   }
-  lead.append(node("h2", "策略价值 · 更少误伤，更多资金风险覆盖"),pair,
-    node("p","OOT · LGB-C 相比 S2 · 召回率 "+pct(s2.Recall)+" → "+pct(oot.Recall)+" · 各自既定工作点","outcome-context"),
+  lead.append(node("h2", "策略价值 · 减少误伤，扩大金额覆盖"),pair,
+    node("p","OOT · LGB-C 对比 S2 · 欺诈召回率 " + pct(s2.Recall) + " → " + pct(oot.Recall),"outcome-context"),
     stats([["LGB-C OOT AUC", oot.AUC.toFixed(4), "跨时间排序能力"],
       ["Top 5% 累计 Lift", lift.Lift.toFixed(4), "按预测风险优先审核"]], "compact"),
-    node("p","金额覆盖为命中样本的风险金额占比，不代表真实挽损。","outcome-context"));
+    node("p","金额覆盖按命中的欺诈金额占全部欺诈金额计算。实际挽损需另行验证。","outcome-context"));
   const first = grid(lead, panel("冻结策略约束", [
-    riskStatus("OOT"), node("p","总打扰包含二次验证与模拟拒绝，两项指标均以正常交易为分母。","note")
-  ], "", "OOT · Valid 确定的冻结阈值"));
+    riskStatus("OOT"), node("p","总打扰包含二次验证与模拟拒绝。纵线标记各自的模拟上限，两项均以正常交易为分母。","note")
+  ], sourceFor("strategy_constraints"), "OOT · Valid 确定的冻结阈值"));
   first.classList.add("primary-grid");
   main.append(first, stats([["交易总量", counts.format(all.transaction_count)], ["整体欺诈率", pct(all.fraud_rate)],
     ["已标记欺诈", counts.format(all.fraud_count) + " 笔"]], "dataset-stats"),
-  grid(comparisonCard(oot, s2), panel("模型监控 · 风险分箱变化", [
+  split(comparisonCard(oot, s2), panel("产品风险集中度", [
+    bubblePlot("Train 产品风险规模气泡图",product,counts.format,pct,decimal.format),
+    node("p","横轴为交易笔数，纵轴为组内欺诈率，气泡面积表示源数据单位下的欺诈金额。","chart-key"),
+    node("p","C 类欺诈率为 " + pct(c.fraud_rate) + "。W 类贡献了 Train 欺诈金额的 " + pct(w.train_fraud_amount_share) + "。","note")
+  ], sourceFor("profiles_train"), "Train · 各点代表一种产品")),
+  split(panel("三段式风险分层", [layerChart("OOT"),
+    node("h3","各层占全部欺诈笔数", "chart-subtitle"),
+    layerChart("OOT",true)
+  ], sourceFor("risk_strategy_oot"), "OOT · 各层占全部交易比例"), panel("模型监控 · 风险分箱变化", [
     stats(["AUC","AP","KS"].map(key => [key+" · OOT",oot[key].toFixed(4),"Valid "+valid[key].toFixed(4)]),"compact monitoring-stats"),
     overviewRiskChart(),
     node("p","固定训练期分箱。最高风险箱欺诈富集减弱，部分中低风险箱欺诈率上升；仅为风险关系变化的间接证据。","note"),
     node("p", "LGB-C 欺诈金额覆盖率由 " + pct(valid.amount_coverage) + " 降至 " + pct(oot.amount_coverage) + "。", "note")
-  ], "", "LGB-C · Valid 与 OOT")),
-  grid(panel("三段式风险分层", [layerChart("OOT"),
-    node("h3","各层占全部欺诈笔数", "chart-subtitle"),
-    distributionPlot("OOT 风险层欺诈笔数覆盖",layersFor("OOT").map(r=>({
-      name:riskLabels[r.strategy],color:chartColors[r.strategy],value:r.fraud_coverage,
-      detail:counts.format(r.fraud_count)+" 笔欺诈"
-    })),percent(2)),
-    node("p", "OOT 模拟拒绝层的实际欺诈率为 " + pct(layersFor("OOT").find(r => r.strategy === "Reject").fraud_rate) + "。", "note")
-  ], "", "OOT · 各层占全部交易比例"),
-  panel("产品风险集中度", [bars("Train 产品欺诈率与欺诈金额占比", product.map(r => r.group),
-    [series("组内欺诈率", chartColors.Train, product.map(r => r.fraud_rate)),
-      series("占 Train 欺诈金额", chartColors.indigo, product.map(r => r.train_fraud_amount_share))],
-    percent(2), {max:1, scaleFormat:percent(0)}),
-    node("p","C 类欺诈率为 " + pct(c.fraud_rate) + "。W 类贡献了 Train 欺诈金额的 " + pct(w.train_fraud_amount_share) + "。","note")
-  ], "", "Train · 按产品")),
+  ], sourceFor("risk_bin_drift","models_by_period"), "LGB-C · Valid 与 OOT")),
   expandable("时间划分与风险基线",
     table([...D.overview.filter(r => r.period !== "全量"), all],
       ["period","transaction_count","fraud_count","fraud_rate","fraud_amount_share","identity_coverage","start_time","end_time"]),
@@ -265,26 +272,47 @@ function overview() {
   detailsTable("各期原始缺失率","raw_missingness",["feature","Train","Valid","OOT"]));
 }
 function profiles() {
+  const cross = filter("profiles_train","dimension","产品×支付卡");
+  const products = [...new Set(cross.map(row => row.group.split(" / ")[0]))];
+  const cards = [...new Set(cross.map(row => row.group.split(" / ")[1]))];
+  const crossValues = products.map(product => cards.map(card => {
+    const row = cross.find(row => row.group === product + " / " + card);
+    return row && {value:row.fraud_rate,detail:counts.format(row.transaction_count) + " 笔交易"};
+  }));
   heading("风险画像与规则分析", "Train 画像 · Train / Valid / OOT 规则",
-    "单条规则可解释，但组合命中量扩大时，需要同时检查欺诈召回与正常交易误报。");
-  main.append(panel("按业务维度查看风险", [controls([
+    "高欺诈率和高金额贡献对应不同群体。规则组合扩大覆盖时，需要同时衡量正常交易误报。");
+  main.append(split(panel("按业务维度查看风险", [controls([
     ["风险维度", optionsFor("profiles_train","dimension",["产品","金额","支付卡","产品×支付卡","设备","付款邮箱","收款邮箱"])],
     ["排序", ["欺诈金额","欺诈率","交易笔数"]]
   ], (dimension, sort) => {
     const field = {"欺诈金额":"fraud_amount","欺诈率":"fraud_rate","交易笔数":"transaction_count"}[sort];
     const rows = filter("profiles_train","dimension",dimension).sort((a,b) => b[field]-a[field]);
     const top = rows.slice(0,8);
-    return [bars(sort + "最高的分组", top.map(r => r.group),
-      [series(sort, chartColors.Train, top.map(r => r[field]))], v => display(field,v) + (field === "transaction_count" ? " 笔" : "")),
+    return [dotRows(sort + "最高的分组", top.map(r => r.group),
+      [series(sort, chartColors.Train, top.map(r => r[field]))], v => display(field,v) + (field === "transaction_count" ? " 笔" : ""),
+      {scaleFormat:field === "fraud_amount" ? v => (v/10000).toFixed(0) + "万" : v => display(field,v)}),
     expandable("查看全部分组及指标", table(rows,
       ["group","transaction_count","fraud_count","fraud_rate","fraud_amount","train_fraud_amount_share","lift"]))];
   })], sourceFor("profiles_train"), "Train · 最多展示前 8 组 · 金额采用源数据单位"),
+  panel("产品与支付卡类型交叉风险", [
+    heatMatrix("Train 产品与卡类型欺诈率",products,cards.map(card => ({credit:"信用卡",debit:"借记卡"}[card] || card)),
+      crossValues,percent(2)),
+    node("p","颜色越深，组内欺诈率越高。横杠表示公开汇总缺少对应组合。","chart-key")
+  ],sourceFor("profiles_train"),"Train · 每格以对应产品与卡类型的交易笔数为分母")),
   panel("规则和组合策略的覆盖与误报", [
     controls([["数据集",D.config.periods],["类型",["组合策略","单规则"]]], (period, type) => {
       const rows = filter("rules_by_period","period",period).filter(r => r.strategy.startsWith(type === "组合策略" ? "S" : "R"));
-      return [bars(period + " 规则表现", rows.map(r => r.strategy),
-        [series("欺诈召回率", chartColors[period], rows.map(r => r.Recall)),
-          series("正常误报率", chartColors.indigo, rows.map(r => r.FPR))], percent(2), {max:1, scaleFormat:percent(0)}),
+      const codes = ["R001","R002","R003","R004"];
+      const overlap = filter("rule_overlap","period",period);
+      const cells = codes.map(first => codes.map(second => {
+        const row = overlap.find(row => row.first === first && row.second === second);
+        return row && {value:row.TP+row.FP,detail:"欺诈 " + counts.format(row.TP) + " 笔 · 正常 " + counts.format(row.FP) + " 笔"};
+      }));
+      return [split(scatterPlot(period + " 规则工作点",rows.map(row => ({name:row.strategy,x:row.FPR,y:row.Recall,kind:"规则"}))),
+      panel("规则交集", [
+        heatMatrix(period + " 规则共同命中",codes,codes,cells,counts.format),
+        node("p","每个有效单元格为两条规则共同命中的交易笔数。矩阵对每对规则展示一次。","chart-key")
+      ],sourceFor("rule_overlap"),period + " · 共同命中交易笔数")),
       expandable("查看命中量、金额覆盖与 Lift", table(rows,
         ["strategy","hit_count","hit_rate","TP","FP","Precision","Recall","FPR","amount_coverage","Lift"]))];
     }),
@@ -302,15 +330,26 @@ function features() {
   main.append(panel("特征阶段与模型排序表现", [
     controls([["数据集",period2],["系列",["全部","LR","LGB"]]], (period, family) => {
       const rows = filter("models_by_period","period",period).filter(r => family === "全部" || r.model.startsWith(family));
-      return [bars(period + " 模型排序表现", rows.map(r => r.model), [series("AUC", chartColors[period], rows.map(r => r.AUC)),
-        series("AP", chartColors.indigo, rows.map(r => r.AP))], fixed(4), {max:1, scaleFormat:fixed(0)}),
+      const models = rows.map(r => r.model);
+      const panels = [
+        panel("AUC 跨期对照", [dotRows("六组模型 AUC 跨期哑铃图",models,period2.map(key =>
+          series(key,chartColors[key],models.map(name => D.models_by_period.find(r => r.period === key && r.model === name).AUC))),
+          fixed(4),{max:1,scaleFormat:fixed(0)})],"","同一模型连线 · Valid 与 OOT"),
+        panel(period + " 平均精确率", [dotRows(period + " 模型 AP",models,
+          [series("AP",chartColors[period],rows.map(r => r.AP))],fixed(4),{max:1,scaleFormat:fixed(0)})],"","AP · 比较同一窗口的特征增量")
+      ];
+      return [split(...panels),
       expandable("查看完整模型指标", table(rows,["model","AUC","AP","KS","Precision","Recall","FPR","TP","FP","amount_coverage","Lift","threshold"])),
       expandable("查看模型工作点完整精度", table(rows,["model","threshold"], {exact:true}))];
     })
   ], sourceFor("models_by_period"), "LR 与 LightGBM · A / B / C 特征组"),
-  grid(panel("代理主体对照", [controls([["样本口径",["各自有效样本","C 共同样本"]]], cohort => {
+  panel("从代理主体到历史行为特征", [
+    stats([["代理主体","卡字段与地址","三种代理键对照"],["历史窗口","1 小时／24 小时","只纳入严格早于当前交易的记录"],
+      ["特征增量","A → B → C","业务字段 → 代理可用性 → 历史行为"]],"feature-flow")
+  ]),
+  split(panel("代理主体对照", [controls([["样本口径",["各自有效样本","C 共同样本"]]], cohort => {
     const rows = filter("proxy_train","cohort",cohort);
-    return [bars("代理主体覆盖与重复组", rows.map(r => r.scheme),
+    return [dotRows("代理主体覆盖与重复组", rows.map(r => r.scheme),
       [series("有效交易覆盖率", chartColors.Train, rows.map(r => r.coverage)),
         series("重复组交易占比", chartColors.indigo, rows.map(r => r.repeated_pct))], percent(2), {max:1, scaleFormat:percent(0)}),
     expandable("查看字段组合及组大小", table(rows,
@@ -321,11 +360,14 @@ function features() {
       const rows = filter("behavior_train","feature",feature);
       const ratioBins = ["0–0.5","0.5–1","1–2","2–5","5+","无历史","缺失"];
       if (feature === "amount_ratio_24h") rows.sort((a,b) => ratioBins.indexOf(a.group) - ratioBins.indexOf(b.group));
-      return [bars("各分箱欺诈率", rows.map(r => r.group), [series("欺诈率", chartColors.Train, rows.map(r => r.fraud_rate))], percent(2)),
+      return [dotRows("各分箱欺诈率", rows.map(r => r.group), [series("欺诈率", chartColors.Train, rows.map(r => r.fraud_rate))], percent(2)),
         expandable("查看分箱明细",table(rows,["group","transaction_count","fraud_count","fraud_rate","fraud_amount","lift"]))];
     })
   ],sourceFor("behavior_train"), "Train · 按分箱统计真实欺诈率")),
-  detailsTable("22 个候选特征的 IV 排名","iv_ranking"),
+  expandable("22 个候选特征的 IV 排名",
+    dotRows("Train IV 排名前八的字段",D.iv_ranking.slice(0,8).map(r => r.feature),
+      [series("IV",chartColors.Train,D.iv_ranking.slice(0,8).map(r => r.IV))],fixed(4)),
+    table(D.iv_ranking,["feature","IV"]),node("p","本地来源 · " + sourceFor("iv_ranking"),"source")),
   expandable("查看 ROC、PR 与 KS 原始曲线", controls([["数据集",period2]], period =>
     [picture("12_curves_" + period.toLowerCase(), period + " 的 ROC、PR 与 KS 原始曲线")])));
 }
@@ -336,43 +378,52 @@ function strategy() {
   const {threshold_low:low, threshold_high:high} = D.thresholds;
   main.append(panel("三段式策略与模拟约束", [
     stats([["放行", "p < " + low.toFixed(4)], ["二次验证", low.toFixed(4) + " ≤ p < " + high.toFixed(4)],
-      ["模拟拒绝", "p ≥ " + high.toFixed(4)]], "threshold-stats"),
+      ["模拟拒绝", "p ≥ " + high.toFixed(4)]], "threshold-stats decision-flow"),
     node("p","上方阈值为四位小数近似展示值。冻结工作点从 Valid ROC 候选中分别在 1% 和 5% FPR 约束下最大化召回率。","note"),
     expandable("查看冻结策略阈值完整精度", table([
       {metric:"二次验证下限", threshold:low}, {metric:"模拟拒绝下限", threshold:high}
     ],["metric","threshold"],{exact:true})),
     controls([["评估数据集",period2,"OOT"]], period => {
       const rows = constraintRows(period), layers = layersFor(period);
-      return [grid(panel(period + " 正常交易约束", [riskStatus(period)], "", "以全部正常交易为分母"),
-        panel(period + " 分层规模", [layerChart(period)], "", "以全部交易为分母")),
+      return [split(panel(period + " 分层规模", [
+        layerChart(period),
+        node("h3","欺诈笔数在各层的分布","chart-subtitle"),
+        layerChart(period,true)
+      ], "", "上图以全部交易为分母，下图以全部欺诈笔数为分母"),
+      panel(period + " 正常交易约束", [riskStatus(period),
+        node("h3","Valid 与 OOT 正常交易影响率","chart-subtitle"),
+        bars("Valid 与 OOT 正常交易影响率", ["直接拒绝","总打扰"], period2.map(name =>
+          series(name,chartColors[name],constraintRows(name).map(r => r.FPR))), percent(4),
+        {max:.06,guides:constraintRows("Valid").map(r => r.cap),scaleFormat:percent(0)}),
+        node("p","纵线标记各自的模拟上限。直接拒绝为 1%，总打扰为 5%。","chart-key")], "", "以全部正常交易为分母")),
         expandable("查看分层与约束明细",
           table(rows,["metric","FPR","cap","状态","Recall","amount_coverage","TP","FP"]),
           table(layers.map(r => ({...r,strategy:riskLabels[r.strategy]})),["strategy","transaction_count","normal_count","fraud_count",
             "fraud_rate","fraud_coverage","normal_affected_rate","fraud_amount","amount_coverage"]))];
     })
   ], "outputs/strategy_thresholds.json、outputs/risk_strategy_valid.csv、outputs/risk_strategy_oot.csv"),
-  grid(panel("正常交易影响率跨期对照", [
-    bars("Valid 与 OOT 正常交易影响率", ["直接拒绝","总打扰"], period2.map(period =>
-      series(period,chartColors[period],constraintRows(period).map(r => r.FPR))), percent(4),
-    {max:.06,guides:constraintRows("Valid").map(r => r.cap),scaleFormat:percent(0)}),
-    node("p","虚线标记模拟上限。直接拒绝为 1%，总打扰为 5%。","note")
-  ]),
-  panel("同一窗口的业务效果", [
-    bars("OOT 欺诈捕获效果", ["欺诈召回","金额覆盖"], [s2,oot].map((row,i) =>
+  split(panel("同一窗口的业务效果", [
+    dotRows("OOT 欺诈捕获效果", ["欺诈召回","金额覆盖"], [s2,oot].map((row,i) =>
       series(i === 0 ? "S2" : "LGB-C",i === 0 ? chartColors.slate : chartColors.blue,[row.Recall,row.amount_coverage])),
     percent(2),{max:1,scaleFormat:percent(0)}),
+    stats([["S2 正常误报",counts.format(s2.FP) + " 笔"],["LGB-C 正常误报",counts.format(oot.FP) + " 笔"]],"compact"),
     node("p","各自沿用既定工作点。金额覆盖率描述被命中样本的资金风险，实际挽损需另行验证。","note"),
     expandable("查看工作点明细", table([s2,{...oot,strategy:"LGB-C"}],["strategy","Recall","FP","FPR","amount_coverage"]))
-  ], sourceFor("rules_by_period","strategy_constraints"), "OOT · S2 与 LGB-C")),
+  ], sourceFor("rules_by_period","strategy_constraints"), "OOT · S2 与 LGB-C"),
   panel("给定审核容量下的欺诈捕获", [
-    controls([["模型",["LGB-C",...modelNames.filter(m => m !== "LGB-C"),"BIN-20"]]], name => {
+    controls([["模型",["LGB-C",...modelNames.filter(m => m !== "LGB-C"),"BIN-20"]],
+      ["审核指标",[["Lift","累计 Lift"],["Recall","欺诈召回率"],["amount_coverage","欺诈金额覆盖率"]]]], (name,key) => {
       const rows = name === "BIN-20" ? D.final_scorecard_lift : filter("oot_lift_results","model",name);
-      return [bars(name + " Top-K 累计 Lift",rows.map(r => "Top " + r.top_pct + "%"),
-        [series("累计 Lift",chartColors.OOT,rows.map(r => r.Lift))],v => v.toFixed(4) + "×",
-        {max:Math.ceil(Math.max(...rows.map(r => r.Lift))),guide:1,scaleFormat:v => v.toFixed(0) + "×"}),
+      const label = {Lift:"累计 Lift",Recall:"欺诈召回率",amount_coverage:"欺诈金额覆盖率"}[key];
+      const values = rows.map(r => r[key]), lift = key === "Lift";
+      const max = lift ? Math.ceil(Math.max(...values) / 4) * 4 : 1;
+      return [linePlot(name + " OOT " + label,rows.map(r => r.top_pct + "%"),
+        [series(label,chartColors.OOT,values)],lift ? value => value.toFixed(4) + "×" : percent(2),max,
+        lift ? value => value.toFixed(0) + "×" : percent(0),{xValues:rows.map(r => r.top_pct),area:true,guide:lift ? 1 : undefined}),
+        node("p","横轴为审核笔数占全部 OOT 交易的比例。图中各点对应已评估的四种审核容量。","chart-key"),
         expandable("查看审核容量、召回与金额覆盖", table(rows,["top_pct","TP","Recall","Lift","amount_coverage"]))];
     })
-  ],sourceFor("oot_lift_results","final_scorecard_lift"),"OOT · Top-K 以全部交易为分母"));
+  ],sourceFor("oot_lift_results","final_scorecard_lift"),"OOT · Top-K 以全部交易为分母")));
 }
 function scorecard() {
   const raw = D.logistic_vif_coefficients.filter(row => row.model === "LR-C");
@@ -392,22 +443,23 @@ function scorecard() {
   heading("评分卡解释与诊断", "Valid 方案选择 · OOT 探索性评估",
     "共线性降低，系数方向更一致。BIN-20 的预测表现并未全面改善。");
   main.append(stats([["最大 VIF", rawVif.toFixed(2) + " → " + bin.max_VIF.toFixed(2), "原始 LR-C → BIN-20"],
-    ["正向 WOE 系数", raw.filter(r => r.coefficient > 0).length + " → " + bin.positive_coef, "原始 LR-C → BIN-20"],
-    ["BIN-20 OOT 欺诈金额覆盖率", pct(binOOT.amount_coverage), "探索性评价"]], "dataset-stats score-stats"),
-  grid(panel("共线性筛选与重分箱", [
-    bars("各方案最大 VIF",["原始 LR-C","VIF-A","VIF-B",...D.binning_experiment_results.map(r => r.model)],
+    ["正向系数", raw.filter(r => r.coefficient > 0).length + " → " + bin.positive_coef, "原始 LR-C → BIN-20"],
+    ["有效特征", raw.length + " → " + bin.effective_features, "原始 LR-C → BIN-20"]], "dataset-stats score-stats"),
+  split(panel("共线性筛选与重分箱", [
+    dotRows("各方案最大 VIF",["原始 LR-C","VIF-A","VIF-B",...D.binning_experiment_results.map(r => r.model)],
       [series("VIF",chartColors.blue,[rawVif,Math.max(...D.vif_selected_features.map(r => r.VIF)),
         Math.max(...D.vif_selected_features_b.map(r => r.VIF)),...D.binning_experiment_results.map(r => r.max_VIF)])],
-      fixed(2),{max:50,guide:5,scaleFormat:fixed(0)})
+      fixed(2),{max:50,scaleFormat:fixed(0)}),
+    node("p","VIF 衡量单个特征与其他特征的线性共线性。这里比较各方案保留特征中的最高值。","note")
   ], sourceFor("vif_ranking","binning_experiment_results")),
   panel("跨时间预测表现", [
-    bars("OOT LR-C 与 BIN-20",["AUC","AP","KS"], [lrOOT,binOOT].map((row,i) =>
+    dotRows("OOT LR-C 与 BIN-20",["AUC","AP","KS"], [lrOOT,binOOT].map((row,i) =>
       series(row.model,i === 0 ? chartColors.slate : chartColors.OOT,[row.AUC,row.AP,row.KS])), fixed(4),{max:1,scaleFormat:fixed(0)}),
     node("p","OOT 欺诈金额覆盖率从 " + pct(lrOOT.amount_coverage) + " 降至 " + pct(binOOT.amount_coverage) +
       "。该窗口此前已用于诊断，BIN-20 的结果属于探索性跨时间评价。","note"),
     expandable("查看 OOT 工作点指标", table([lrOOT,binOOT],["model","AUC","AP","KS","Recall","FPR","amount_coverage"]))
   ],sourceFor("final_scorecard_oot"),"OOT · LR-C 与 BIN-20")),
-  grid(panel("WOE 系数方向", [
+  split(panel("WOE 系数方向", [
     (() => {
       const examples = [...raw.filter(r => r.coefficient > 0),...retained];
       const revisions = examples.map(row => revisedByFeature.get(row.feature));
@@ -423,13 +475,26 @@ function scorecard() {
   ], "", "以零为界 · VIF 筛选后施加非正符号约束"),
   panel(D.public ? "BIN-20 分值 · 公开节选示例" : "BIN-20 分值贡献", [
     node("p","总分为基础分与各字段分箱分值之和。WOE 使用 ln(正常占比 / 欺诈占比)，分数越高代表模型风险越低。","note"),
-    controls([["字段",pointFields,"txn_count_1h"]], feature =>
-      [table(filter("final_scorecard_points","feature",feature),["feature","bin","WOE","coefficient","points"])])
+    controls([["字段",pointFields,"txn_count_1h"]], feature => {
+      const rows = filter("final_scorecard_points","feature",feature);
+      const limits = Math.ceil(Math.max(1,...rows.map(row => Math.abs(row.points))));
+      return [
+        ...(feature === "BASE" ? [] : [dotRows("分箱对 BIN-20 分值的有符号贡献",rows.map(row => row.bin),
+          [series("分值",chartColors.blue,rows.map(row => row.points),{colors:rows.map(row =>
+            row.points < 0 ? chartColors.indigo : chartColors.blue)})],fixed(2),{min:-limits,max:limits,scaleFormat:fixed(0)})]),
+        table(rows,["feature","bin","WOE","coefficient","points"])
+      ];
+    })
   ],sourceFor("final_scorecard_points"),"基础分 " + decimal.format(base.points) + " · 默认查看 1 小时历史交易笔数")),
   expandable("查看 Valid 重分箱方案指标",
     node("p","BIN-20 以 Valid AP 为主要选择指标。","note"),
     table(D.binning_experiment_results,["model","max_VIF","positive_coef","effective_features","AUC","AP","KS","Recall","FPR","amount_coverage"])),
-  detailsTable("WOE 高相关特征对","high_correlation_pairs"),detailsTable("VIF 方案 A 剔除过程","vif_removed_features"),
+  detailsTable("WOE 高相关特征对","high_correlation_pairs"),
+  expandable("VIF 方案 A 剔除过程",
+    linePlot("VIF 方案 A 迭代剔除前的最大 VIF",D.vif_removed_features.map(row => row.step),
+      [series("最大 VIF",chartColors.blue,D.vif_removed_features.map(row => row.VIF))],fixed(2),48,fixed(0)),
+    node("p","横轴为剔除轮次。每个点表示该轮剔除前的最大 VIF。","chart-key"),
+    table(D.vif_removed_features)),
   detailsTable("VIF 方案 B 剔除过程","vif_removed_features_b"),
   ...[["VIF 筛选后模型","logistic_vif_results"],["符号约束实验","logistic_constrained_results"]].map(([title,key]) =>
     expandable(title, table(D[key]),
@@ -445,17 +510,20 @@ function monitoring() {
     "分数 PSI 较低，跨时间识别能力仍有下降。结合单变量 CSI 与风险箱实际欺诈率定位变化。");
   main.append(stats([...D.score_psi_pairs.map(row => [row.comparison + " PSI",row.PSI.toFixed(6)]),
     ["LGB-C AUC",valid.AUC.toFixed(4) + " → " + oot.AUC.toFixed(4),"Valid → OOT"]], "dataset-stats"),
-  grid(panel("主要输入变量分布变化", [
+  split(panel("主要输入变量分布变化", [
     controls([["CSI 比较", [["CSI_Train_Valid","Train → Valid"],["CSI_Train_OOT","Train → OOT"],
       ["CSI_Valid_OOT","Valid → OOT"]], "CSI_Valid_OOT"]], key => {
-      const rows = [...D.csi_ranking].sort((a,b) => b[key]-a[key]), top = rows.slice(0,6);
-      const period = key.split("_").at(-1);
-      return [bars(labels[key] + " 最高的 6 个字段",top.map(r => r.feature),
-        [series("CSI",chartColors[period],top.map(r => r[key]))],fixed(6),{max:.18,guide:.1,scaleFormat:fixed(2)}),
+      const rows = [...D.csi_ranking].sort((a,b) => b[key]-a[key]), top = rows.slice(0,8);
+      const keys = ["CSI_Train_Valid","CSI_Train_OOT","CSI_Valid_OOT"];
+      return [heatMatrix("三个时期比较的 CSI 热力图",top.map(r => r.feature),
+        keys.map(name => labels[name].replace(" CSI","")),top.map(row => keys.map(name => ({
+          value:row[name],detail:"CSI " + row[name].toFixed(6)
+        }))),fixed(6),{max:.2,threshold:.1}),
+        node("p","颜色深浅表示 CSI 大小，琥珀色标出达到 0.1 监控参考值的格子。","chart-key"),
         expandable("查看全部单变量 CSI",table(rows,["feature",key]))];
     }),
     node("p","仅 Valid → OOT 的 21 个单变量 CSI 全部低于 0.1。card1 与 card5 相对 Train 的 CSI 均超过 0.1。","note")
-  ],sourceFor("csi_ranking"),"展示 CSI 最高的 6 个字段"),
+  ],sourceFor("csi_ranking"),"按所选比较窗口展示 CSI 最高的 8 个字段"),
   panel("冻结风险箱的真实欺诈率", [
     (() => {
       const rows = [...D.risk_bin_drift].sort((a,b) => a.risk_bin - b.risk_bin);
@@ -474,12 +542,14 @@ function monitoring() {
       ["ProductCD","card6","card3","DeviceType","frequency_group","proxy_available"])]],
       ["时间窗口",period2,"OOT"]], (feature,period) => {
       const isRisk = feature === "风险十分位";
-      const rows = (isRisk ? D.risk_bin_drift : filter("feature_risk_drift","feature",feature))
-        .filter(r => r.period === period);
+      const groups = isRisk ? D.risk_bin_drift : filter("feature_risk_drift","feature",feature);
+      const rows = groups.filter(r => r.period === period);
       const key = isRisk ? "risk_bin" : "group";
       if (isRisk) rows.sort((a,b) => a.risk_bin-b.risk_bin);
-      return [bars("按组实际欺诈率",rows.map(r => String(r[key])),
-        [series("实际欺诈率",chartColors[period],rows.map(r => r.fraud_rate))],percent(2)),
+      return [dotRows("按组实际欺诈率跨期对比",rows.map(r => String(r[key])),
+        period2.map(name => series(name,chartColors[name],rows.map(row =>
+          groups.find(r => r.period === name && r[key] === row[key])?.fraud_rate))),percent(2)),
+        node("p","以所选窗口中公开的分组为准。横杠表示另一窗口缺少该组的公开结果。","chart-key"),
         expandable("查看群体及风险箱明细",table(rows,[key,"count","population_pct","fraud_count","fraud_rate","mean_prob","fraud_amount"]))];
     }),
     node("p","分组变化为潜在概念漂移提供间接证据。联合分布变化仍有待检验。","note")
@@ -487,7 +557,11 @@ function monitoring() {
   expandable("查看原始 WOE 类别稳定性",
     controls([["数据集",D.config.periods,"OOT"]], period =>
       [table(filter("category_stability","period",period),["feature","missing_pct","rare_pct","unseen_pct","woe_fallback_pct"])]),
-    node("p","未见类别可以进入已有 OTHER 箱。回退率统计 WOE 映射实际使用默认值的比例。","note")));
+    node("p","未见类别可以进入已有 OTHER 箱。回退率统计 WOE 映射实际使用默认值的比例。","note")),
+  expandable("查看原始字段缺失率矩阵",heatMatrix("各期原始缺失率",D.raw_missingness.map(row => row.feature),
+    D.config.periods,D.raw_missingness.map(row => D.config.periods.map(period => ({value:row[period]}))),
+    percent(2),{max:1,shade:chartColors.Valid}),
+    node("p","分母为各期的全部交易。","chart-key")));
 }
 
 const views = [

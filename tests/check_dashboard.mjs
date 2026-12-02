@@ -69,6 +69,73 @@ async function checkTooltips(page) {
   }
 }
 
+async function checkScatterLayout(figure) {
+  const layout = await figure.locator("svg").evaluate(svg => {
+    const box = element => element.getBoundingClientRect().toJSON();
+    return {plot:box(svg), labels:[...svg.querySelectorAll("text")].map(text => ({name:text.textContent,...box(text)})),
+      dots:[...svg.querySelectorAll("circle")].map(box)};
+  });
+  const intersects = (a,b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  for (const [index,label] of layout.labels.entries()) {
+    const {plot, labels, dots} = layout;
+    assert.ok(label.left >= plot.left && label.right <= plot.right && label.top >= plot.top && label.bottom <= plot.bottom,
+      label.name + " 超出散点图区");
+    const collision = [...labels.slice(index + 1), ...dots].find(other => intersects(label,other));
+    assert.ok(!collision, label.name + " 与 " + (collision?.name || "数据点") + " 重叠");
+  }
+}
+
+async function checkOverviewLayout(page) {
+  await checkScatterLayout(page.locator('figure[aria-label="OOT 规则与模型既定工作点"]'));
+  const numbers = await page.locator(".outcome-number").evaluateAll(nodes =>
+    nodes.map(element => ({top:element.offsetTop, fits:element.scrollWidth <= element.clientWidth})));
+  assert.equal(numbers.length, 2);
+  assert.ok(numbers.every(number => number.fits));
+  assert.equal(numbers[0].top, numbers[1].top, "两项成果的数字应同基线排列");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+async function checkScatterData(page) {
+  const figure = page.locator('figure[aria-label="OOT 规则与模型既定工作点"]');
+  const points = await page.evaluate(() => {
+    const {rules_by_period:rules, models_by_period:models} = window.RISK_DATA;
+    const model = models.find(row => row.period === "OOT" && row.model === "LGB-C");
+    return [...rules.filter(row => row.period === "OOT" && /^S[1-5]$/.test(row.strategy)), {...model,strategy:model.model}];
+  });
+  const marks = figure.locator("circle.plot-mark");
+  assert.equal(await marks.count(), 6);
+  const format = value => (100 * value).toFixed(2) + "%";
+  await figure.locator("figcaption").hover();
+  for (const [index,row] of points.entries()) {
+    const mark = marks.nth(index);
+    await mark.hover();
+    assert.equal(await figure.getByRole("tooltip").innerText(),
+      row.strategy + " · FPR " + format(row.FPR) + " · Recall " + format(row.Recall));
+  }
+}
+
+async function checkDistribution(page, period, fraud = false) {
+  const label = period + (fraud ? " 风险层欺诈笔数覆盖" : " 风险层交易占比");
+  const figure = page.locator('figure[aria-label="' + label + '"]');
+  const segments = figure.locator(".distribution-track rect");
+  const expected = await page.evaluate(({period,fraud}) => {
+    const rows = window.RISK_DATA["risk_strategy_" + period.toLowerCase()];
+    const field = fraud ? "fraud_count" : "transaction_count";
+    const total = rows.reduce((sum,row) => sum + row[field],0);
+    return rows.map(row => row[field] / total * 100);
+  },{period,fraud});
+  const widths = await segments.evaluateAll(nodes => nodes.map(element => Number(element.getAttribute("width"))));
+  assert.equal(widths.length, 3);
+  assert.ok(widths.every((width,index) => Math.abs(width - expected[index]) < 1e-9));
+  assert.ok(Math.abs(widths.reduce((total,width) => total + width,0) - 100) < 1e-9);
+  assert.deepEqual(await figure.locator(".distribution-list strong").allTextContents(),
+    expected.map(value => value.toFixed(2) + "%"));
+  await page.mouse.move(1,1);
+  await segments.last().evaluate(mark => mark.focus({preventScroll:true}));
+  assert.match(await figure.getByRole("tooltip").innerText(), /模拟拒绝.*%/);
+  await segments.last().press("Escape");
+}
+
 async function checkSelects(page) {
   for (const control of await page.locator("select:visible").all()) {
     const container = control.locator("xpath=../../..");
@@ -80,6 +147,8 @@ async function checkSelects(page) {
       await control.selectOption(value);
       assert.notEqual(await region.innerHTML(), before);
       assert.ok(await region.locator("tbody tr, svg rect, img.chart-embed").count());
+      const scatter = region.locator("figure:has(svg.scatter-plot)");
+      if (await scatter.count()) await checkScatterLayout(scatter);
       for (const image of await region.locator("img:visible").all()) {
         await image.evaluate(img => img.decode());
         assert.ok(await image.evaluate(img => img.naturalWidth > 0));
@@ -114,7 +183,8 @@ try {
       await page.locator("h1").hover();
       await page.screenshot({path:path.join(output,slug + "-" + width + ".png"),fullPage:true});
       if (width === 1440 && (index === 0 || index === 3)) {
-        await page.setViewportSize({width,height:1280});
+        const height = index === 0 ? await page.locator("main").evaluate(element => element.offsetHeight) : 1280;
+        await page.setViewportSize({width,height});
         await page.screenshot({path:path.join(output,"dashboard-" + slug + ".png")});
         await page.setViewportSize({width,height:1000});
       }
@@ -124,6 +194,11 @@ try {
         for (const value of ["590,540","20,663","3.50%","47.15%","0.8042","7.1538","0.9603%","5.0995%","超限","达标"]) {
           assert.ok(content.includes(value), "总览缺少 " + value);
         }
+        assert.match(await page.locator(".outcome-pair").innerText(), /\+13\.03\s*个百分点/);
+        await checkOverviewLayout(page);
+        await checkScatterData(page);
+        await checkDistribution(page, "OOT");
+        await checkDistribution(page, "OOT", true);
         const raw = await openDetails(page,"各期原始缺失率");
         assert.deepEqual(await raw.locator("th").allTextContents(), ["字段","Train","Valid","OOT"]);
         assert.match(await raw.getByRole("row").filter({hasText:"card2"}).innerText(), /1\.58%\s+0\.90%\s+1\.82%/);
@@ -138,6 +213,7 @@ try {
           assert.ok(moved[0] > 0 && moved[1] < 3, "表头需要在数据区域内吸顶");
         }
       }
+      if (index === 1) await checkScatterLayout(page.locator("figure:has(svg.scatter-plot)"));
       if (index === 2) {
         const model = await page.evaluate(() => window.RISK_DATA.models_by_period.find(row => row.period === "Valid" && row.model === "LR-A"));
         const rounded = await openDetails(page,"查看完整模型指标");
@@ -148,7 +224,7 @@ try {
         await page.locator("details[open] img").evaluate(img => img.decode());
         const ratio = page.getByLabel("行为特征");
         await ratio.selectOption("amount_ratio_24h");
-        const result = ratio.locator("xpath=../../..").locator(".bar-label");
+        const result = ratio.locator("xpath=../../..").locator(".dot-label");
         assert.deepEqual(await result.allTextContents(), ["0–0.5","0.5–1","1–2","2–5","5+","无历史","缺失"]);
         await ratio.selectOption("txn_count_1h");
       }
@@ -169,6 +245,13 @@ try {
         });
         if (width === 390) assert.ok(scrolled > 0, "宽表应于容器内横向滚动");
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await checkDistribution(page, "OOT");
+        await checkDistribution(page, "OOT", true);
+        const select = page.getByLabel("评估数据集");
+        await select.selectOption("Valid");
+        await checkDistribution(page, "Valid");
+        await checkDistribution(page, "Valid", true);
+        await select.selectOption("OOT");
       }
       if (index === 4) {
         assert.match(await page.locator("main").innerText(), /42\.53 → 4\.40/);
@@ -181,6 +264,10 @@ try {
         await openDetails(page,"查看原始 WOE 类别稳定性");
         assert.deepEqual(await page.getByLabel("数据集", {exact:true}).locator("option").allTextContents(), ["Train","Valid","OOT"]);
         assert.match(await page.locator(".dataset-stats").innerText(), /0\.004419[\s\S]+0\.004362[\s\S]+0\.004233/);
+        const matrix = page.locator('figure[aria-label="三个时期比较的 CSI 热力图"]');
+        const card5 = matrix.getByRole("row").filter({hasText:"card5"});
+        assert.deepEqual(await card5.locator("td").allTextContents(), ["0.161330","0.156289","0.017102"]);
+        assert.equal(await card5.locator("td.heat-alert").count(), 2);
       }
       await checkSelects(page);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -194,11 +281,17 @@ try {
     await page.getByRole("heading", {name:pages[4][0], exact:true}).waitFor();
     await page.close();
   }
-  assert.equal(controls, 16 * 3);
+  const narrow = await browser.newPage({viewport:{width:320,height:780}});
+  await narrow.goto(url);
+  await narrow.getByRole("heading", {name:pages[0][0], exact:true}).waitFor();
+  await checkOverviewLayout(narrow);
+  await narrow.screenshot({path:path.join(output,"overview-320.png"),fullPage:true});
+  await narrow.close();
+  assert.equal(controls, 17 * 3);
   assert.equal(tooltips, 6 * 3);
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
-  console.log("6 modules × 3 widths; 48 select controls; 18 tooltip checks; 18 full-page screenshots; frozen thresholds, resources and console verified.");
+  console.log("6 modules × 3 widths + 320 px overview; 51 select controls; scatter labels and distribution proportions verified; no console errors.");
 } finally {
   await browser.close();
 }
