@@ -172,10 +172,11 @@ function riskStatus(period) {
 }
 function layerChart(period) {
   const rows = layersFor(period);
-  return bars(period + " 风险层交易占比", rows.map(r => riskLabels[r.strategy]),
-    [series("占全部交易", chartColors.blue,
-      rows.map(r => r.transaction_count / rows.reduce((total, row) => total + row.transaction_count, 0)),
-      {colors:rows.map(r => chartColors[r.strategy])})], percent(2), {max:1, scaleFormat:percent(0)});
+  const total = rows.reduce((sum, row) => sum + row.transaction_count, 0);
+  return distributionPlot(period + " 风险层交易占比", rows.map(r => ({
+    name:riskLabels[r.strategy], color:chartColors[r.strategy],
+    value:r.transaction_count / total, detail:counts.format(r.transaction_count) + " 笔 · 组内欺诈率 " + pct(r.fraud_rate)
+  })), percent(2));
 }
 function outcomeData() {
   const model = period => D.models_by_period.find(r => r.model === "LGB-C" && r.period === period);
@@ -189,12 +190,24 @@ function performanceChart(valid, oot) {
     series(row.period, chartColors[row.period], [row.AUC, row.AP, row.KS])), fixed(4), {max:1, scaleFormat:fixed(0)});
 }
 function comparisonCard(oot, s2) {
-  return panel("传统规则与模型", [
-    stats([["欺诈召回率 · S2", pct(s2.Recall)], ["欺诈召回率 · LGB-C", pct(oot.Recall)]], "compact"),
-    bars("正常交易误报笔数", ["S2", "LGB-C"], [series("正常交易误报", chartColors.blue,
-      [s2.FP, oot.FP], {colors:[chartColors.slate, chartColors.blue]})], v => counts.format(v) + " 笔",
-    {max:Math.ceil(s2.FP / 1000) * 1000})
+  const rules = filter("rules_by_period","period","OOT").filter(r => /^S[1-5]$/.test(r.strategy));
+  return panel("风险覆盖与正常交易误伤的权衡", [
+    scatterPlot("OOT 规则与模型既定工作点", [
+      ...rules.map(r => ({name:r.strategy,x:r.FPR,y:r.Recall,kind:"规则"})),
+      {name:"LGB-C",x:oot.FPR,y:oot.Recall,kind:"模型"}
+    ]),
+    node("p","越靠左上越有利。S2 与 LGB-C 召回率分别为 " + pct(s2.Recall) + " 和 " + pct(oot.Recall) +
+      "；正常误报 " + counts.format(s2.FP) + " → " + counts.format(oot.FP) + " 笔。各点是既定工作点，不是 ROC 曲线。","note"),
+    expandable("查看既定工作点明细",table([...rules,{...oot,strategy:"LGB-C"}],["strategy","Recall","FP","FPR","amount_coverage"]))
   ], "", "OOT 同一窗口 · 各自既定工作点");
+}
+function overviewRiskChart() {
+  const rows = [...D.risk_bin_drift].sort((a,b) => a.risk_bin-b.risk_bin);
+  const keys = [...new Set(rows.map(r => r.risk_bin))];
+  const lines = period2.map(period => series(period,chartColors[period],
+    keys.map(key => rows.find(r => r.period===period && r.risk_bin===key).fraud_rate)));
+  const max = Math.ceil(Math.max(...lines.flatMap(r=>r.values))*20)/20;
+  return linePlot("固定风险箱的真实欺诈率",keys,lines,percent(2),max,percent(0));
 }
 function overview() {
   const all = D.overview.find(row => row.period === "全量");
@@ -202,26 +215,40 @@ function overview() {
   const product = filter("profiles_train","dimension","产品");
   const c = product.find(r => r.group === "C"), w = product.find(r => r.group === "W");
   heading("业务风险总览", "Train / Valid / OOT",
-    "在相近的欺诈召回率下，LGB-C 减少了正常交易误报。跨时间评估中，冻结策略的总打扰率仍超过模拟上限。");
+    "在相近的欺诈召回率下，LGB-C 减少正常交易误报，同时覆盖更多欺诈金额。跨时间评估中，冻结策略总打扰率仍超过模拟上限。");
   const lead = node("section", undefined, "card outcome");
-  lead.append(node("h2", "正常交易误报降幅"), node("strong", pct(reduced), "outcome-number"),
-    node("p", "LGB-C 相比 S2 · OOT · 相近欺诈召回率", "outcome-context"),
+  const pair = node("div", undefined, "outcome-pair");
+  for (const [label,value,detail] of [
+    ["正常交易误报降幅",pct(reduced),counts.format(s2.FP)+" → "+counts.format(oot.FP)+" 笔"],
+    ["欺诈金额覆盖提升","+"+((oot.amount_coverage-s2.amount_coverage)*100).toFixed(2)+" pp",pct(s2.amount_coverage)+" → "+pct(oot.amount_coverage)]
+  ]) {
+    const item = node("div",undefined,"outcome-item");
+    item.append(node("h3",label),node("strong",value,"outcome-number"),node("p",detail,"outcome-context"));
+    pair.append(item);
+  }
+  lead.append(node("h2", "策略价值 · 更少误伤，更多资金风险覆盖"),pair,
+    node("p","OOT · LGB-C 相比 S2 · 召回率 "+pct(s2.Recall)+" → "+pct(oot.Recall)+" · 各自既定工作点","outcome-context"),
     stats([["LGB-C OOT AUC", oot.AUC.toFixed(4), "跨时间排序能力"],
-      ["Top 5% 累计 Lift", lift.Lift.toFixed(4), "按预测风险优先审核"]], "compact"));
+      ["Top 5% 累计 Lift", lift.Lift.toFixed(4), "按预测风险优先审核"]], "compact"),
+    node("p","金额覆盖为命中样本的风险金额占比，不代表真实挽损。","outcome-context"));
   const first = grid(lead, panel("冻结策略约束", [
     riskStatus("OOT"), node("p","总打扰包含二次验证与模拟拒绝，两项指标均以正常交易为分母。","note")
   ], "", "OOT · Valid 确定的冻结阈值"));
   first.classList.add("primary-grid");
   main.append(first, stats([["交易总量", counts.format(all.transaction_count)], ["整体欺诈率", pct(all.fraud_rate)],
     ["已标记欺诈", counts.format(all.fraud_count) + " 笔"]], "dataset-stats"),
-  grid(comparisonCard(oot, s2), panel("跨时间模型表现", [performanceChart(valid, oot),
+  grid(comparisonCard(oot, s2), panel("模型监控 · 风险分箱变化", [
+    stats(["AUC","AP","KS"].map(key => [key+" · OOT",oot[key].toFixed(4),"Valid "+valid[key].toFixed(4)]),"compact monitoring-stats"),
+    overviewRiskChart(),
+    node("p","固定训练期分箱。最高风险箱欺诈富集减弱，部分中低风险箱欺诈率上升；仅为风险关系变化的间接证据。","note"),
     node("p", "LGB-C 欺诈金额覆盖率由 " + pct(valid.amount_coverage) + " 降至 " + pct(oot.amount_coverage) + "。", "note")
   ], "", "LGB-C · Valid 与 OOT")),
   grid(panel("三段式风险分层", [layerChart("OOT"),
     node("h3","各层占全部欺诈笔数", "chart-subtitle"),
-    bars("OOT 风险层欺诈笔数覆盖", layersFor("OOT").map(r => riskLabels[r.strategy]),
-      [series("欺诈笔数覆盖率",chartColors.blue,layersFor("OOT").map(r => r.fraud_coverage),
-        {colors:layersFor("OOT").map(r => chartColors[r.strategy])})],percent(2),{max:1,scaleFormat:percent(0)}),
+    distributionPlot("OOT 风险层欺诈笔数覆盖",layersFor("OOT").map(r=>({
+      name:riskLabels[r.strategy],color:chartColors[r.strategy],value:r.fraud_coverage,
+      detail:counts.format(r.fraud_count)+" 笔欺诈"
+    })),percent(2)),
     node("p", "OOT 模拟拒绝层的实际欺诈率为 " + pct(layersFor("OOT").find(r => r.strategy === "Reject").fraud_rate) + "。", "note")
   ], "", "OOT · 各层占全部交易比例"),
   panel("产品风险集中度", [bars("Train 产品欺诈率与欺诈金额占比", product.map(r => r.group),
